@@ -34,7 +34,7 @@ Khuyến nghị bật Branch protection cho `main` (Settings → Branches): bắ
 
 | Job | Lệnh |
 |---|---|
-| Backend | `ruff check`, `ruff format --check`, `pytest` |
+| Backend (6 shard) | `ruff check`, `ruff format --check`, `pytest tests/unit` trên PostgreSQL 16. Không gồm `tests/integration` và `tests/modules` |
 | Frontend | `npm run lint`, `npm run build` (đã gồm typecheck) |
 | Docker | build `deploy/docker/Dockerfile.unified` (không đẩy image) |
 
