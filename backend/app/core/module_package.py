@@ -64,7 +64,7 @@ KNOWN_NAV_GROUPS = frozenset(
         "grp_estimate_detail", "grp_change", "grp_records", "grp_field", "grp_site", "grp_resources",
         "grp_quality", "grp_handover", "grp_safety", "grp_esg", "grp_communication", "grp_documents",
         "grp_real_estate", "grp_finance", "grp_controls_bi", "grp_rate_buildup", "grp_estimating_ai",
-        "grp_automation_ai",
+        "grp_automation_ai", "grp_survey", "grp_design",
     }
 )  # fmt: skip
 # Group ids folded into another group; mirrors NAV_GROUP_ALIASES in navCatalog.ts so manifests
@@ -174,6 +174,31 @@ def version_satisfies(version: str, spec: str) -> bool:
         if not ok:
             return False
     return True
+
+
+def platform_incompatibility(module_dir: Path) -> str | None:
+    """Why an installed module no longer fits this platform, or None when it does.
+
+    Reads ``requires_platform`` from the module's ``module.json`` without
+    importing any of its code, so a boot can skip a module before it runs.
+    A module that declares nothing is not refused here: install already warned.
+    """
+    descriptor_path = module_dir / DESCRIPTOR_FILE
+    if not descriptor_path.is_file():
+        return None
+    try:
+        descriptor = json.loads(descriptor_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return f"{DESCRIPTOR_FILE} is not readable JSON."
+    spec = descriptor.get("requires_platform") if isinstance(descriptor, dict) else None
+    if spec is None:
+        return None
+    current = platform_version()
+    try:
+        ok = isinstance(spec, str) and version_satisfies(current, spec)
+    except ValueError:
+        return f"requires_platform {spec!r} is not a version range."
+    return None if ok else f"The module needs platform {spec}; this server runs {current}."
 
 
 def read_manifest_fields(source: str) -> dict[str, Any]:

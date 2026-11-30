@@ -80,6 +80,7 @@ import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { getErrorMessage, ApiError } from '@/shared/lib/api';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 import { EditBuyerModal } from './EditBuyerModal';
 import { BuyerAccessLinkPanel } from '@/features/buyer-portal/BuyerAccessLinkPanel';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
@@ -1730,6 +1731,8 @@ function LeadDetailDrawer({
     const normalized = userRole.toLowerCase();
     return ROLES_WITH_LEAD_DELETE.includes(normalized);
   }, [userRole]);
+  const editReason = useRoleReason(canEdit, 'editor');
+  const deleteReason = useRoleReason(canDelete, 'manager');
 
   const leadFromList = leads.find((l) => l.id === leadId);
   // Deep links (e.g. /property-dev?tab=leads&leadId=… from a Contact's
@@ -1854,17 +1857,17 @@ function LeadDetailDrawer({
           {t('propdev.convert', { defaultValue: 'Convert' })}
         </button>
       )}
-      {canDelete && (
-        <button
-          type="button"
-          onClick={() => setConfirmDelete(true)}
-          className="inline-flex items-center gap-1 rounded-lg border border-semantic-error/30 px-2 py-1 text-xs font-medium text-semantic-error hover:bg-semantic-error-bg"
-          data-testid="delete-lead-btn"
-        >
-          <Trash2 size={12} />
-          {t('common.delete', { defaultValue: 'Delete' })}
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={() => setConfirmDelete(true)}
+        disabled={!canDelete}
+        title={deleteReason}
+        className="inline-flex items-center gap-1 rounded-lg border border-semantic-error/30 px-2 py-1 text-xs font-medium text-semantic-error hover:bg-semantic-error-bg disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+        data-testid="delete-lead-btn"
+      >
+        <Trash2 size={12} />
+        {t('common.delete', { defaultValue: 'Delete' })}
+      </button>
     </div>
   );
 
@@ -1900,6 +1903,7 @@ function LeadDetailDrawer({
               className={inputCls}
               value={form.full_name}
               disabled={!canEdit}
+              title={editReason}
               onChange={(e) => setForm({ ...form, full_name: e.target.value })}
             />
           </label>
@@ -1912,6 +1916,7 @@ function LeadDetailDrawer({
               className={inputCls}
               value={form.email}
               disabled={!canEdit}
+              title={editReason}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
             />
           </label>
@@ -1923,6 +1928,7 @@ function LeadDetailDrawer({
               className={inputCls}
               value={form.phone}
               disabled={!canEdit}
+              title={editReason}
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
             />
           </label>
@@ -1934,6 +1940,7 @@ function LeadDetailDrawer({
               className="oe-select"
               value={form.source}
               disabled={!canEdit}
+              title={editReason}
               onChange={(e) =>
                 setForm({ ...form, source: e.target.value as LeadSource })
               }
@@ -1961,7 +1968,7 @@ function LeadDetailDrawer({
               onChange={(e) =>
                 setForm({ ...form, lead_score: e.target.value })
               }
-              title={t('propdev.lead_score_hint', {
+              title={editReason ?? t('propdev.lead_score_hint', {
                 defaultValue:
                   'Your qualification confidence - 0 = cold, 50 = warm, 100 = hot. Drives the Leads list sort order.',
               })}
@@ -1980,6 +1987,7 @@ function LeadDetailDrawer({
               className="oe-select"
               value={form.status}
               disabled={!canEdit}
+              title={editReason}
               onChange={(e) =>
                 setForm({ ...form, status: e.target.value as LeadStatus })
               }
@@ -2004,23 +2012,23 @@ function LeadDetailDrawer({
             className="oe-textarea"
             value={form.notes}
             disabled={!canEdit}
+            title={editReason}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
           />
         </label>
 
-        {canEdit && (
-          <div className="flex justify-end">
-            <Button
-              variant="primary"
-              icon={updateMut.isPending ? <Loader2 size={14} /> : <Check size={14} />}
-              loading={updateMut.isPending}
-              onClick={() => updateMut.mutate()}
-              data-testid="save-lead-btn"
-            >
-              {t('common.save', { defaultValue: 'Save changes' })}
-            </Button>
-          </div>
-        )}
+        <div className="flex justify-end">
+          <Button
+            variant="primary"
+            icon={updateMut.isPending ? <Loader2 size={14} /> : <Check size={14} />}
+            loading={updateMut.isPending}
+            disabledReason={editReason}
+            onClick={() => updateMut.mutate()}
+            data-testid="save-lead-btn"
+          >
+            {t('common.save', { defaultValue: 'Save changes' })}
+          </Button>
+        </div>
 
         {lead.converted_to_buyer_id && (
           <Card padding="sm">
@@ -5347,6 +5355,8 @@ function PlotDetailDrawer({
     const n = userRole.toLowerCase();
     return ROLES_WITH_OWNER_SCOPED_DELETE.includes(n);
   }, [userRole]);
+  const editReason = useRoleReason(canEdit, 'editor');
+  const deleteReason = useRoleReason(canDelete, 'manager');
 
   const dq = useDisplayQuantity();
   const plot = plots.find((p) => p.id === plotId);
@@ -5382,22 +5392,22 @@ function PlotDetailDrawer({
   });
 
   const transitions = plot ? PLOT_STATUS_TRANSITIONS[plot.status] : [];
-  const canChangeStatus = canEdit && transitions.length > 0;
+  const canChangeStatus = transitions.length > 0;
 
-  const headerActions = (plot && (canEdit || canDelete)) ? (
+  const headerActions = plot ? (
     <div className="inline-flex items-center gap-1">
-      {canEdit && (
-        <button
-          type="button"
-          onClick={() => setEditOpen(true)}
-          className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2 py-1 text-xs font-medium text-content-secondary hover:bg-surface-secondary hover:text-content-primary"
-          data-testid="open-edit-plot"
-        >
-          <Pencil size={12} />
-          {t('common.edit', { defaultValue: 'Edit' })}
-        </button>
-      )}
-      {canDelete && plot.status !== 'sold' && plot.status !== 'handed_over' && (
+      <button
+        type="button"
+        onClick={() => setEditOpen(true)}
+        disabled={!canEdit}
+        title={editReason}
+        className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2 py-1 text-xs font-medium text-content-secondary hover:bg-surface-secondary hover:text-content-primary disabled:cursor-not-allowed disabled:opacity-50"
+        data-testid="open-edit-plot"
+      >
+        <Pencil size={12} />
+        {t('common.edit', { defaultValue: 'Edit' })}
+      </button>
+      {plot.status !== 'sold' && plot.status !== 'handed_over' && (
         <button
           type="button"
           onClick={async () => {
@@ -5415,8 +5425,9 @@ function PlotDetailDrawer({
             if (!ok) return;
             deleteMu.mutate();
           }}
-          className="inline-flex items-center gap-1 rounded-lg border border-semantic-error/30 px-2 py-1 text-xs font-medium text-semantic-error hover:bg-semantic-error-bg"
-          disabled={deleteMu.isPending}
+          className="inline-flex items-center gap-1 rounded-lg border border-semantic-error/30 px-2 py-1 text-xs font-medium text-semantic-error hover:bg-semantic-error-bg disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={deleteMu.isPending || !canDelete}
+          title={deleteReason}
           data-testid="delete-plot"
         >
           <Trash2 size={12} />
@@ -5460,6 +5471,8 @@ function PlotDetailDrawer({
                     className="inline-flex items-center gap-1 rounded-lg focus:outline-none focus:ring-2 focus:ring-oe-blue/40"
                     aria-haspopup="menu"
                     aria-expanded={statusMenuOpen}
+                    disabled={!canEdit}
+                    title={editReason}
                     data-testid="plot-status-pill"
                   >
                     <Badge variant={PLOT_STATUS_VARIANT[plot.status]} dot>{t(`propdev.plot.status.${plot.status}`, { defaultValue: PLOT_STATUS_LABELS[plot.status] ?? plot.status })}</Badge>
@@ -5901,6 +5914,8 @@ export function BuyerDetailDrawer({
     const normalized = userRole.toLowerCase();
     return ROLES_WITH_OWNER_SCOPED_DELETE.includes(normalized);
   }, [userRole]);
+  const editReason = useRoleReason(canEdit, 'editor');
+  const deleteReason = useRoleReason(canDelete, 'manager');
   const [editOpen, setEditOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -5964,19 +5979,18 @@ export function BuyerDetailDrawer({
   // phase so it wins the race for the keystroke.
   const headerActions = (
     <div className="flex items-center gap-1">
-      {canEdit && (
-        <button
-          type="button"
-          onClick={() => setEditOpen(true)}
-          className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2 py-1 text-xs font-medium text-content-secondary hover:bg-surface-secondary hover:text-content-primary"
-          data-testid="open-edit-buyer"
-        >
-          <Pencil size={12} />
-          {t('propdev.edit_buyer', { defaultValue: 'Edit' })}
-        </button>
-      )}
-      {canEdit &&
-        buyer &&
+      <button
+        type="button"
+        onClick={() => setEditOpen(true)}
+        disabled={!canEdit}
+        title={editReason}
+        className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2 py-1 text-xs font-medium text-content-secondary hover:bg-surface-secondary hover:text-content-primary disabled:cursor-not-allowed disabled:opacity-50"
+        data-testid="open-edit-buyer"
+      >
+        <Pencil size={12} />
+        {t('propdev.edit_buyer', { defaultValue: 'Edit' })}
+      </button>
+      {buyer &&
         buyer.status !== 'cancelled' &&
         buyer.status !== 'completed' && (
           <button
@@ -5984,25 +5998,29 @@ export function BuyerDetailDrawer({
             onClick={() => setConfirmCancel(true)}
             className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2 py-1 text-xs font-medium text-semantic-warning hover:bg-semantic-warning-bg hover:border-semantic-warning/30"
             data-testid="cancel-buyer-btn"
-            title={t('propdev.cancel_buyer_hint', {
-              defaultValue: 'Cancel buyer and compute deposit forfeiture',
-            })}
+            disabled={!canEdit}
+            title={
+              editReason ??
+              t('propdev.cancel_buyer_hint', {
+                defaultValue: 'Cancel buyer and compute deposit forfeiture',
+              })
+            }
           >
             <XCircle size={12} />
             {t('propdev.cancel_buyer', { defaultValue: 'Cancel' })}
           </button>
         )}
-      {canDelete && (
-        <button
-          type="button"
-          onClick={() => setConfirmDelete(true)}
-          className="inline-flex items-center gap-1 rounded-lg border border-semantic-error/30 px-2 py-1 text-xs font-medium text-semantic-error hover:bg-semantic-error-bg"
-          data-testid="delete-buyer-btn"
-        >
-          <Trash2 size={12} />
-          {t('common.delete', { defaultValue: 'Delete' })}
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={() => setConfirmDelete(true)}
+        disabled={!canDelete}
+        title={deleteReason}
+        className="inline-flex items-center gap-1 rounded-lg border border-semantic-error/30 px-2 py-1 text-xs font-medium text-semantic-error hover:bg-semantic-error-bg disabled:cursor-not-allowed disabled:opacity-50"
+        data-testid="delete-buyer-btn"
+      >
+        <Trash2 size={12} />
+        {t('common.delete', { defaultValue: 'Delete' })}
+      </button>
     </div>
   );
   return (

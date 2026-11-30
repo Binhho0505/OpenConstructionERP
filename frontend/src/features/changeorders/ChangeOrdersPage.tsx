@@ -2,8 +2,10 @@
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
 import { useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { designRecordName, designRecordText } from '@/shared/lib/designRecordName';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useHasPermission } from '@/shared/lib/permissionGates';
+import { roleAtLeast, useRoleReason } from '@/shared/lib/permissionReason';
 import { normalizeListResponse } from '@/shared/lib/apiHelpers';
 import { resolvePartyName } from '@/shared/lib/partyName';
 import {
@@ -36,6 +38,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { SubcontractChangesPanel } from '@/features/subcontractors/SubcontractChangesPanel';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { RegisterExportButton, RecordPdfButton } from '@/shared/ui/RegisterExport';
+import { IssueDocumentButton } from '@/features/doc-templates/IssueDocumentButton';
+import { useLayoutCustomizer } from '@/features/doc-templates';
 import type { DocumentExportItem } from '@/shared/ui/DocumentExportMenu';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import { RequiresProject } from '@/shared/auth/RequiresProject';
@@ -59,6 +63,7 @@ import { boqDeepLink, changeOrderWriteback, FINANCE_BUDGETS_LINK } from '@/share
 import { matchesSearch } from '@/shared/lib/highlightMatch';
 import { ProvabilityGauge, EvidenceThreadPanel } from '@/features/claims-evidence';
 import { ApprovalTimeline } from './ApprovalTimeline';
+import { ChangeOrderAllocations, type CommitmentAllocation } from './ChangeOrderAllocations';
 import { ImpactSimulator, type SavedScenario } from './ImpactSimulator';
 import { changeOrderSource } from './changeOrderSource';
 import { AIDraftModal } from './AIDraftModal';
@@ -82,6 +87,7 @@ import { AccountChooser, overrideReason } from '@/features/costmodel/AccountChoo
 import { OverrideReasonDialog } from '@/features/costmodel/OverrideReasonDialog';
 import { problemOf } from '@/features/costmodel/structureApi';
 import { VideoHint } from '@/features/videos/VideoHint';
+import { DisabledGroup } from '@/shared/ui/DisabledGroup';
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 
@@ -153,6 +159,7 @@ interface ChangeOrder {
   // T3: construction-management-platform-style approval chain + commitment / RFI links.
   linked_po_ids?: string[];
   linked_rfi_ids?: string[];
+  commitment_allocations?: CommitmentAllocation[];
   current_approval_step?: number | null;
 }
 
@@ -624,6 +631,7 @@ function AddItemDialog({
   const [costLineId, setCostLineId] = useState('');
   const [askReason, setAskReason] = useState(false);
   const canCost = useHasPermission('costmodel.write');
+  const canCostReason = useRoleReason(canCost, 'editor');
   const addToast = useToastStore((s) => s.addToast);
 
   // Pre-fill the form from a chosen BOQ position. The position's quantity/rate
@@ -794,7 +802,7 @@ function AddItemDialog({
             className={`oe-input-lg ${fieldCls}`}
           />
         </WideModalField>
-        {canCost && (
+        <DisabledGroup reason={canCostReason}>
           <WideModalField
             label={t('changeorders.cost_line', { defaultValue: 'Cost line' })}
             span={2}
@@ -815,7 +823,7 @@ function AddItemDialog({
               data-testid="co-item-cost-line"
             />
           </WideModalField>
-        )}
+        </DisabledGroup>
       </WideModalSection>
 
       <WideModalSection
@@ -1475,6 +1483,10 @@ function DetailView({
   onBack: () => void;
 }) {
   const { t } = useTranslation();
+  const orderLayout = useLayoutCustomizer(
+    'changeorders.change_order',
+    t('changeorders.document_title', { defaultValue: 'Change order' }),
+  );
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
@@ -1484,13 +1496,14 @@ function DetailView({
   const [showAddItem, setShowAddItem] = useState(false);
   const [showChainBuilder, setShowChainBuilder] = useState(false);
 
-  // Only admins and managers can approve/reject change orders. Backend
-  // permission `changeorders.approve` enforces this server-side; we hide
-  // the buttons in the UI to give a better experience than 403 errors.
-  const canApprove = userRole === 'admin' || userRole === 'manager';
-  // Marking a CO executed is an editor-level operation (changeorders.update),
-  // so it is available to editors too, not just approvers.
-  const canExecute = userRole === 'admin' || userRole === 'manager' || userRole === 'editor';
+  // Only admins and managers can approve/reject change orders (backend
+  // `changeorders.approve`). Everyone sees the buttons; below manager they are
+  // disabled with the reason, so nobody clicks into a 403.
+  const canApprove = roleAtLeast(userRole, 'manager');
+  const approveReason = useRoleReason(canApprove, 'manager');
+  // Line items need changeorders.update (editor).
+  const editReason = useRoleReason(roleAtLeast(userRole, 'editor'), 'editor');
+  // Marking a CO executed is editor-level (changeorders.update), like the line items.
   const currentUserId = useMemo(
     () => decodeUserIdFromToken(accessToken),
     [accessToken],
@@ -1732,6 +1745,7 @@ function DetailView({
 
   return (
     <div>
+      {orderLayout.drawer}
       {/* Header */}
       <div className="mb-6">
         <nav className="flex items-center gap-1.5 text-sm mb-4" aria-label={t('common.breadcrumb', { defaultValue: 'Breadcrumb' })}>
@@ -1829,7 +1843,9 @@ function DetailView({
             src.number ||
             (src.kind === 'rfi'
               ? t('changeorders.source_kind_rfi', { defaultValue: 'RFI' })
-              : t('changeorders.source_kind_ncr', { defaultValue: 'NCR' }));
+              : src.kind === 'design_revision'
+                ? t('changeorders.source_kind_design', { defaultValue: 'Design revision' })
+                : t('changeorders.source_kind_ncr', { defaultValue: 'NCR' }));
           return (
             <div
               className="mb-4 flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning/5 p-3 text-sm text-content-secondary"
@@ -1893,9 +1909,9 @@ function DetailView({
               <h1 className="text-xl font-semibold text-content-primary">{order.code}</h1>
               <Badge variant={STATUS_COLORS[order.status] || 'neutral'}>{translateStatus(order.status, t)}</Badge>
             </div>
-            <h2 className="mt-1 text-lg text-content-secondary">{order.title}</h2>
+            <h2 className="mt-1 text-lg text-content-secondary">{designRecordName(t, order.title)}</h2>
             {order.description && (
-              <p className="mt-2 text-sm text-content-tertiary max-w-2xl">{order.description}</p>
+              <p className="mt-2 text-sm text-content-tertiary max-w-2xl whitespace-pre-line">{designRecordText(t, order.description)}</p>
             )}
           </div>
 
@@ -1905,6 +1921,13 @@ function DetailView({
             <RecordPdfButton
               download={(locale) => downloadChangeOrderPdf(order.id, locale, order.code)}
               testId="changeorder-pdf"
+              onCustomize={orderLayout.open({ recordId: order.id, projectId: order.project_id })}
+            />
+            <IssueDocumentButton
+              kind="changeorders.change_order"
+              recordId={order.id}
+              fallbackName={order.code || 'change-order'}
+              testId="changeorder-document"
             />
             {order.status === 'draft' && (
               <Button variant="primary" size="sm" onClick={async () => {
@@ -1953,9 +1976,16 @@ function DetailView({
             {order.status === 'submitted' &&
               !order.current_approval_step &&
               approvals.length === 0 && (
-              canApprove ? (
-                <>
-                  <Button variant="primary" size="sm" onClick={async () => {
+              <>
+                {!canApprove && (
+                  <div className="flex items-center gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-1.5">
+                    <CheckCircle2 size={14} className="text-semantic-warning" />
+                    <p className="text-xs font-medium text-semantic-warning">
+                      {t('changeorders.pending_approval', { defaultValue: 'Awaiting approval' })}
+                    </p>
+                  </div>
+                )}
+                  <Button variant="primary" size="sm" disabledReason={approveReason} onClick={async () => {
                     const ok = await confirm({
                       title: t('changeorders.approve_confirm_title', { defaultValue: 'Approve change order?' }),
                       message: t('changeorders.approve_confirm', { defaultValue: 'Approve this change order? Cost impact will be applied to the project budget.' }),
@@ -1967,7 +1997,7 @@ function DetailView({
                     <CheckCircle2 size={14} className="mr-1.5" />
                     {t('changeorders.approve', { defaultValue: 'Approve' })}
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={async () => {
+                  <Button variant="ghost" size="sm" disabledReason={approveReason} onClick={async () => {
                     const ok = await confirm({
                       title: t('changeorders.reject_confirm_title', { defaultValue: 'Reject change order?' }),
                       message: t('changeorders.reject_confirm', { defaultValue: 'Reject this change order?' }),
@@ -1979,30 +2009,13 @@ function DetailView({
                     <XCircle size={14} className="mr-1.5" />
                     {t('changeorders.reject', { defaultValue: 'Reject' })}
                   </Button>
-                </>
-              ) : (
-                // Non-admin/manager: show clear "awaiting approval" state instead
-                // of an Approve button that would just return 403.
-                <div className="flex items-center gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-1.5">
-                  <CheckCircle2 size={14} className="text-semantic-warning" />
-                  <div className="text-xs">
-                    <p className="font-medium text-semantic-warning">
-                      {t('changeorders.pending_approval', { defaultValue: 'Awaiting approval' })}
-                    </p>
-                    <p className="text-semantic-warning">
-                      {t('changeorders.pending_approval_hint', {
-                        defaultValue: 'Only managers and admins can approve.',
-                      })}
-                    </p>
-                  </div>
-                </div>
-              )
+              </>
             )}
             {/* Terminal step: an approved CO whose work has been done on site.
                 Moves it approved -> executed so dashboards can tell committed
                 from realised scope. */}
-            {order.status === 'approved' && canExecute && (
-              <Button variant="secondary" size="sm" onClick={async () => {
+            {order.status === 'approved' && (
+              <Button variant="secondary" size="sm" disabledReason={editReason} onClick={async () => {
                 const ok = await confirm({
                   title: t('changeorders.execute_confirm_title', { defaultValue: 'Mark as executed?' }),
                   message: t('changeorders.execute_confirm', { defaultValue: 'Mark this change order as executed? This records that the scope change has been carried out on site. It cannot be undone.' }),
@@ -2142,6 +2155,15 @@ function DetailView({
         </div>
       )}
 
+      <ChangeOrderAllocations
+        orderId={order.id}
+        poIds={order.linked_po_ids ?? []}
+        allocations={order.commitment_allocations ?? []}
+        amount={order.cost_impact}
+        currency={order.currency}
+        canEdit={order.status !== 'rejected'}
+      />
+
       {/* Related records — the commitment (PO) and RFI links the CO ties to,
           plus the source variation when this CO was mirrored from a variation
           order (service stamps origin + variation ids onto metadata). All ids
@@ -2222,16 +2244,28 @@ function DetailView({
                       ? t('changeorders.source_hint_rfi', {
                           defaultValue: 'Open the RFI this change order was raised from',
                         })
-                      : t('changeorders.source_hint_ncr', {
-                          defaultValue: 'Open the NCR this change order was raised from',
-                        })
+                      : sourcePill.kind === 'design_revision'
+                        ? t('changeorders.source_hint_design', {
+                            defaultValue: 'Open the design revision this change order was raised from',
+                          })
+                        : t('changeorders.source_hint_ncr', {
+                            defaultValue: 'Open the NCR this change order was raised from',
+                          })
                   }
                 >
-                  {sourcePill.kind === 'rfi' ? <HelpCircle size={12} /> : <AlertTriangle size={12} />}
+                  {sourcePill.kind === 'rfi' ? (
+                    <HelpCircle size={12} />
+                  ) : sourcePill.kind === 'design_revision' ? (
+                    <GitBranch size={12} />
+                  ) : (
+                    <AlertTriangle size={12} />
+                  )}
                   {sourcePill.number ||
                     (sourcePill.kind === 'rfi'
                       ? t('changeorders.source_kind_rfi', { defaultValue: 'RFI' })
-                      : t('changeorders.source_kind_ncr', { defaultValue: 'NCR' }))}
+                      : sourcePill.kind === 'design_revision'
+                        ? t('changeorders.source_kind_design', { defaultValue: 'Design revision' })
+                        : t('changeorders.source_kind_ncr', { defaultValue: 'NCR' }))}
                 </button>
               )}
               {linkedContractId && (
@@ -2310,8 +2344,7 @@ function DetailView({
           a chain already or is in 'submitted' state (so an admin/manager
           can start one). Hidden on plain draft/approved/rejected COs with
           no chain to avoid cluttering simple workflows. */}
-      {(approvals.length > 0 ||
-        (order.status === 'submitted' && canApprove)) && (
+      {(approvals.length > 0 || order.status === 'submitted') && (
         <div className="mb-6">
           <div className="flex items-center justify-between mb-3">
             <h3 className="oe-section-title">
@@ -2320,11 +2353,11 @@ function DetailView({
               })}
             </h3>
             {approvals.length === 0 &&
-              order.status === 'submitted' &&
-              canApprove && (
+              order.status === 'submitted' && (
                 <Button
                   variant="secondary"
                   size="sm"
+                  disabledReason={approveReason}
                   onClick={() => setShowChainBuilder(true)}
                   disabled={startChainMut.isPending}
                 >
@@ -2384,7 +2417,7 @@ function DetailView({
           {t('changeorders.items', { defaultValue: 'Line Items' })} ({order.items.length})
         </h3>
         {canEdit && (
-          <Button variant="secondary" size="sm" onClick={() => setShowAddItem(true)}>
+          <Button variant="secondary" size="sm" disabledReason={editReason} onClick={() => setShowAddItem(true)}>
             <Plus size={14} className="mr-1.5" />
             {t('changeorders.add_item', { defaultValue: 'Add Item' })}
           </Button>
@@ -2398,7 +2431,7 @@ function DetailView({
             title={t('changeorders.no_items', { defaultValue: 'No items yet' })}
             description={t('changeorders.no_items_desc', { defaultValue: 'Add line items to define the scope change' })}
             action={
-              canEdit
+              canEdit && !editReason
                 ? { label: t('changeorders.add_item', { defaultValue: 'Add Item' }), onClick: () => setShowAddItem(true) }
                 : undefined
             }
@@ -2436,7 +2469,7 @@ function DetailView({
                   return (
                   <tr key={item.id} className="last:border-0">
                     <td>
-                      {item.description}
+                      {designRecordText(t, item.description)}
                       <AccountChooser
                         compact
                         projectId={order.project_id}
@@ -2473,8 +2506,9 @@ function DetailView({
                             });
                             if (ok) deleteItemMut.mutate(item.id);
                           }}
-                          className="text-content-tertiary hover:text-semantic-error transition-colors"
-                          title={t('common.delete', { defaultValue: 'Delete' })}
+                          disabled={!!editReason}
+                          className="text-content-tertiary hover:text-semantic-error transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-content-tertiary"
+                          title={editReason ?? t('common.delete', { defaultValue: 'Delete' })}
                           aria-label={t('changeorders.delete_item_aria', {
                             defaultValue: 'Delete item: {{desc}}',
                             desc: item.description,
@@ -2952,8 +2986,8 @@ export function ChangeOrdersPage() {
                           wide. w-full + max-w-0 hands it whatever the seven
                           fixed columns do not use, and truncates only past
                           that. */}
-                      <td className="font-medium w-full max-w-0 truncate" title={order.title}>
-                        {order.title}
+                      <td className="font-medium w-full max-w-0 truncate" title={designRecordName(t, order.title)}>
+                        {designRecordName(t, order.title)}
                       </td>
                       <td>
                         <Badge variant={STATUS_COLORS[order.status] || 'neutral'}>{translateStatus(order.status, t)}</Badge>

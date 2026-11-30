@@ -57,7 +57,9 @@ export const PERMISSION_MIN_ROLE = {
   'documents.update': 'editor',
   'boq.delete': 'editor',
   'boq.import': 'editor',
+  'photos.edit': 'editor',
   'bim.create': 'editor',
+  'bim.delete': 'manager',
   'hse_frame.edit': 'editor',
   'hse_frame.manage': 'manager',
   'hse_frame.approve': 'manager',
@@ -72,6 +74,18 @@ export const PERMISSION_MIN_ROLE = {
   'closeout.verify': 'manager',
   'condition.create': 'editor',
   'condition.approve': 'manager',
+  'framework.create': 'editor',
+  'framework.edit_rates': 'editor',
+  'framework.issue_order': 'editor',
+  'framework.accept_order': 'manager',
+  'framework.override_cap': 'manager',
+  'central_purchasing.manage': 'manager',
+  'central_purchasing.award': 'manager',
+  'survey.write': 'editor',
+  'survey.confirm': 'manager',
+  'rfq.update': 'editor',
+  'costs.update': 'editor',
+  'costs.delete': 'manager',
 } as const satisfies Record<string, RankedRole>;
 
 export type GatedPermission = keyof typeof PERMISSION_MIN_ROLE;

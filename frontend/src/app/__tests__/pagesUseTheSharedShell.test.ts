@@ -16,12 +16,13 @@ import { describe, expect, it } from 'vitest';
 const FEATURES = resolve(__dirname, '../../features');
 
 const ALLOWED: Record<string, string> = {
-  'bim/BIMPage.tsx': 'full-bleed 3D viewer (-mx-4 sm:-mx-7)',
   'cad-explorer/CadDataExplorerPage.tsx': 'full-bleed CAD data grid and viewer',
   'dwg-takeoff/DwgTakeoffPage.tsx': 'full-bleed drawing canvas',
   'pipelines/PipelinesPage.tsx': 'full-bleed node canvas editor',
+  'survey-plan/PlanEditorPage.tsx': 'plan canvas',
   'auth/ForgotPasswordPage.tsx': 'rendered outside AppLayout (public auth screen)',
   'auth/ResetPasswordPage.tsx': 'rendered outside AppLayout (public auth screen)',
+  'auth/VerifyEmailPage.tsx': 'rendered outside AppLayout (public auth screen)',
   'field/FieldAuthPage.tsx': 'rendered outside AppLayout (field app sign-in)',
   'field/FieldShellPage.tsx': 'rendered outside AppLayout (field app, phone-width column)',
   'file-manager/SharePage.tsx': 'rendered outside AppLayout (public share link)',

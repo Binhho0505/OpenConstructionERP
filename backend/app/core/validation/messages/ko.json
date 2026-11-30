@@ -12,6 +12,10 @@
       "fail": "예측이 계획 금액보다 높습니다.",
       "suggestion": "예측의 출처를 확인하세요. 절감이 예상되면 사유와 함께 수동 예측을 등록하세요."
     },
+    "forecast_over_target": {
+      "fail": "예측이 이 원가 항목에 속한 내역의 목표 원가를 초과합니다.",
+      "suggestion": "발주와 하도급 계약을 목표 단가와 비교하십시오. 목표를 더 이상 지킬 수 없으면 사유와 함께 수동 예측을 입력하십시오."
+    },
     "partly_awarded": {
       "fail": "계획 금액의 일부만 발주되었습니다. 아직 발주할 공사가 예측에서 빠졌을 수 있습니다.",
       "suggestion": "이 항목에 아직 발주할 공사가 남아 있다면 수동 예측을 입력하세요."
@@ -83,6 +87,10 @@
     "percentage_within_band": {
       "fail": "\"{markup}\"은 {category} 항목으로 {percentage}%이며, 타당한 범위인 0~{ceiling}%를 벗어납니다",
       "suggestion": "소수점 위치를 확인하세요. 어느 경우든 입력한 값을 그대로 사용하여 계산합니다"
+    },
+    "tax_included_and_tax_markup": {
+      "fail": "이 내역서는 세금이 가격에 포함된 것으로 표시되어 있지만 활성 세금 가산율 ‘{markup}’도 적용되어 있어 세금이 두 번 계산됩니다",
+      "suggestion": "‘가격에 세금 포함’ 설정을 해제하거나 세금 가산율을 비활성화하세요"
     },
     "cumulative_base_is_settled": {
       "fail": "\"{markup}\"은 \"{apply_to}\"에 적용되지만 앞선 항목이 없어 직접비만을 기준으로 계산됩니다",
@@ -247,6 +255,10 @@
       "fail_import": "{format}에서 가져오기: 항목 {ordinal}, {field}이(가) 온전히 도착하지 않았습니다 (파일: {original}, 내역서: {written})",
       "fail_export": "{format}(으)로 내보내기: 항목 {ordinal}, {field}이(가) 온전히 나가지 않았습니다 (내역서: {original}, 파일: {written})",
       "suggestion": "이 파일의 교환 보고서를 열고, 행 또는 원본을 수정한 다음 교환을 다시 실행하세요"
+    },
+    "linked_occurrences_agree": {
+      "fail": "연결된 반복 항목 {ordinals}의 단가 또는 단위가 다릅니다.",
+      "suggestion": "반복 항목을 열고 올바른 항목에서 다시 연결하세요."
     }
   },
   "din276": {
@@ -299,6 +311,10 @@
     "unit_exportable": {
       "fail": "항목 {ordinal}: 단위 '{unit}'이(가) 4자 GAEB QU 필드에 맞지 않아 내보낼 때 잘립니다",
       "suggestion": "4자 이하의 GAEB 단위 코드를 사용하세요 (m, m2, m3, St, h, psch, kg, t)"
+    },
+    "short_text_length": {
+      "fail": "항목 {ordinal}: 짧은 텍스트가 {length}자입니다. GAEB 내보내기에서 70자로 잘립니다",
+      "suggestion": "짧은 텍스트를 70자 이내로 줄이고 세부 내용은 긴 텍스트에 두십시오"
     }
   },
   "nrm": {
@@ -412,7 +428,10 @@
       "suggestion": "9자리 GB/T 50500 코드를 지정하세요(예: 010101001)"
     },
     "valid_code": {
-      "fail": "GB/T 50500 코드 '{code}'가 유효하지 않습니다. 9자리 또는 12자리여야 합니다"
+      "fail": "GB/T 50500 코드 '{code}'가 유효하지 않습니다. 9자리, 12자리 또는 01B001 같은 보충 코드여야 합니다"
+    },
+    "code_unique": {
+      "fail": "항목 코드 '{code}'가 같은 하위 공사에서 두 번 이상 사용되었습니다"
     }
   },
   "cpwd": {
@@ -709,6 +728,10 @@
     "constraint_conflict": {
       "fail": "작업 '{activity}'은(는) {constraint}에 의해 {date}로 제약되지만, 선행 작업은 {days}일 뒤에야 허용합니다.",
       "suggestion": "제약 날짜를 옮기거나, 선행 작업 체인을 줄이거나, 음수 여유를 받아들이세요."
+    },
+    "duration_follows_bill_quantity": {
+      "fail": "{activity}은(는) 수량 {planned} 기준으로 산정되었으나 내역서는 현재 {current}입니다.",
+      "suggestion": "항목을 다시 저장해 기간을 재계산하거나, 기간을 직접 입력해 고정하세요."
     }
   },
   "sheet_completeness": {
@@ -810,6 +833,14 @@
       "fail": "{line}행이 원가 항목에 연결되어 있지 않아, 해당 주문이 예산 대비 약정으로 표시되지 않습니다",
       "suggestion": "내역서에서 행을 생성하거나, 주문 전에 원가 항목에 연결하세요"
     },
+    "requisition_value_band_currency": {
+      "fail": "{line} 행은 {currency}(으)로 가격이 책정되었지만 승인 금액 구간은 {band_currency}(으)로 설정되어 있어 이 행의 금액으로 승인자를 정할 수 없습니다",
+      "suggestion": "행의 가격을 금액 구간의 통화로 입력하거나 별도의 구매 요청으로 옮기세요"
+    },
+    "requisition_unpriced_under_bands": {
+      "fail": "{line} 행에 가격이 없어 이 구매 요청의 승인자를 정하는 금액에서 0으로 계산됩니다",
+      "suggestion": "제출하기 전에 행의 단가를 입력하세요"
+    },
     "requisition_suggested_vendor_in_directory": {
       "fail": "{line}행이 공급업체 {vendor}을(를) 제안했지만 공급업체 목록에 없습니다",
       "suggestion": "공급업체 목록에서 제안된 공급업체를 선택하거나 제안을 지우세요"
@@ -869,6 +900,14 @@
     "receipt_inspection_closed": {
       "fail": "발주 {po}의 입고 기록 {receipt}에 대한 수입 검사가 아직 합격하지 않았습니다",
       "suggestion": "검사를 완료하거나, 검사 전에 자재 대금을 지급해도 되는 이유를 기록하세요"
+    },
+    "po_line_budget_line": {
+      "fail": "{line} 행이 예산 행(원가 코드와 원가 유형)에 배정되지 않았습니다",
+      "suggestion": "이 행이 약정하는 예산 행을 선택하세요"
+    },
+    "po_line_budget_type_known": {
+      "fail": "{line} 행이 원가 유형이 아닌 \"{category}\" 범주의 예산 행에 배정되어 있습니다",
+      "suggestion": "행을 노무비, 재료비, 장비비, 하도급 또는 기타 유형의 예산 행에 배정하세요"
     }
   },
   "subcontract": {
@@ -931,6 +970,48 @@
     "change_time_within_owner": {
       "fail": "{code}의 하도급 공기 영향은 총 {sub_days}일로, 발주자가 인정한 {owner_days}일보다 많습니다",
       "suggestion": "하도급업체의 공기 청구를 확인하거나 발주자에게 동일한 연장을 요청하십시오"
+    },
+    "pay_app_over_complete": {
+      "fail": "{line} 항목은 이번 기간 이후 예정 금액의 {percent}%에 도달합니다 ({scheduled} 중 {completed})",
+      "suggestion": "이번 기간 금액을 낮추거나 예정 금액을 초과해 청구하는 사유를 기록하세요"
+    },
+    "pay_app_line_negative": {
+      "fail": "{line} 항목의 누계는 {completed}이(가) 되어 0보다 작습니다"
+    },
+    "pay_app_within_agreement": {
+      "fail": "기성 청구 합계 {billed}이(가) 계약 금액과 승인된 변경의 합({limit})을 초과합니다"
+    },
+    "pay_app_correct": {
+      "suggestion": "이 기성 청구의 금액을 수정하거나 승인된 변경으로 계약 금액을 늘리세요"
+    },
+    "required_documents": {
+      "fail": "필수 문서: {document} ({state})",
+      "suggestion": "서명되고 유효한 문서를 하도급 계약에 첨부하세요",
+      "states": {
+        "missing": "없음",
+        "unsigned": "서명되지 않음",
+        "expired": "만료됨"
+      }
+    },
+    "document_roles": {
+      "terms_and_conditions": "계약 조건",
+      "safety_agreement": "안전 협약",
+      "safety_plan": "안전 계획",
+      "insurance": "보험",
+      "method_statement": "시공 방법서",
+      "other": "기타 문서"
+    },
+    "levies_reconcile": {
+      "fail": "기성액에서 공제금과 유보금을 빼면 {expected}인데 지급액은 {payable}입니다",
+      "suggestion": "금액을 직접 고치지 말고 하도급 계약 조건으로 명세를 다시 계산하세요."
+    },
+    "payment_discount_reconciles": {
+      "fail": "지급 할인은 {discount}인데 지급액에 합의한 율을 적용하면 {expected}입니다",
+      "suggestion": "합의한 율과 지급액으로 할인을 다시 계산하세요."
+    },
+    "agreement_budget_line": {
+      "fail": "계약이 알려진 원가 유형의 예산 행에 배정되지 않았습니다",
+      "suggestion": "이 하도급이 약정하는 예산 행을 선택하세요"
     }
   },
   "submittal": {
@@ -1060,7 +1141,9 @@
     "boq_bulk_items_required": "'items' 목록은 필수이며 비어 있으면 안 됩니다",
     "boq_classification_unavailable": "분류 서비스를 사용할 수 없습니다",
     "boq_budget_no_positions": "내역서에 항목이 없습니다: 예산화할 것이 없습니다.",
-    "boq_fix_unit_rate_required": "음수가 아닌 'unit_rate' 매개변수가 필요합니다"
+    "boq_fix_unit_rate_required": "음수가 아닌 'unit_rate' 매개변수가 필요합니다",
+    "levy_code_taken": "이 코드의 공제 항목이 이미 카탈로그에 있습니다.",
+    "role_required": "이 작업에는 {role} 이상의 역할이 필요합니다"
   },
   "variations": {
     "boq_lines_are_traced": {
@@ -1186,6 +1269,10 @@
       "norm_collapsed": "항목 {ordinal}: 자원 행의 카탈로그 품셈이 사라지고 그 대신 항목 수량이 들어 있어, 자원 행에 따른 단가 재계산을 하지 않았습니다",
       "whole_position_quantities": "항목 {ordinal}: 자원 행에 단위당 품셈 대신 항목 전체 수량이 들어 있어, 자원 행에 따른 단가 재계산을 하지 않았습니다",
       "suggestion": "단가 구성을 검토하세요. 자원 품셈 검토를 통해 카탈로그 항목에서 다시 산정하거나 행을 수동으로 수정하세요"
+    },
+    "aligned_rate_kept": {
+      "fail": "항목 {ordinal}: 자원 단가를 단가표에 맞췄지만 자원 행으로 단가를 다시 산출할 수 없어 단가는 유지되었습니다",
+      "suggestion": "항목의 자원 행을 검토하고 단가를 직접 입력하거나, 내역을 수정한 뒤 단가를 다시 계산하세요."
     }
   },
   "poland": {
@@ -2014,6 +2101,940 @@
     "crew_without_record": {
       "fail": "현장에 {headcount}명의 작업반이 있었지만 작업, 검사, 지연이 기록되지 않았습니다.",
       "suggestion": "작업반이 한 일 또는 작업을 멈춘 지연을 추가하세요."
+    }
+  },
+  "framework_agreement": {
+    "item_not_in_agreement": {
+      "fail": "항목 {code}는 계약 {agreement}의 활성 항목이 아닙니다. 추가 공사로 등록하세요.",
+      "suggestion": "발주서에서 해당 행을 삭제하고, 작업을 발주서의 추가 공사로 등록하세요."
+    },
+    "rate_deviates": {
+      "fail": "항목 {code}의 단가 {rate}가 계약 단가 {expected}와 다릅니다.",
+      "suggestion": "발주 단가는 기본계약에서 가져옵니다. 단가표에서 해당 행의 단가를 다시 산정하세요."
+    },
+    "order_outside_validity": {
+      "fail": "발주일 {date}이(가) 계약 기간 {from}~{to}을(를) 벗어났습니다.",
+      "suggestion": "발주일을 계약 기간 안으로 맞추거나, 먼저 계약을 연장하세요."
+    },
+    "rate_period_gap": {
+      "fail": "{date}을(를) 포함하는 단가 기간이 없습니다.",
+      "suggestion": "단가·물가연동 탭에서 이 날짜를 포함하는 단가 기간을 추가하세요."
+    },
+    "escalation_unresolved": {
+      "fail": "지수 {series}에 {period} 값이 없어 단가를 조정할 수 없습니다.",
+      "suggestion": "물가지수에 해당 월의 지수 값을 입력한 뒤 발주를 다시 산정하세요."
+    },
+    "cap_exceeded": {
+      "fail": "이 발주로 계약 누계가 상한 {cap}의 {total}에 이릅니다. 잔여 한도는 {headroom}입니다.",
+      "suggestion": "발주를 잔여 한도 이내로 줄이거나, 사유를 밝힌 예외 승인으로 발행하세요."
+    },
+    "cap_threshold": {
+      "fail": "계약 사용액이 상한의 {pct} %에 도달했습니다.",
+      "suggestion": "후속 계약을 준비할 수 있도록 발주처에 미리 알리세요."
+    },
+    "item_max_qty": {
+      "fail": "항목 {code}: 현재까지 {qty}을(를) 발주했으며, 명시된 최대 수량 {max}을(를) 넘었습니다.",
+      "suggestion": "다음 발주 전에 추가 수량을 발주처와 합의하세요."
+    },
+    "min_at_risk": {
+      "fail": "남은 기간 {days}일, 보장 최소 물량의 {pct} %가 발주되었습니다.",
+      "suggestion": "발주가 가능한 동안 부족분을 발주처와 협의하세요."
+    },
+    "currency_mismatch": {
+      "fail": "발주 통화 {cur}이(가) 계약 통화 {agr}과(와) 다릅니다.",
+      "suggestion": "발주는 계약 통화로 단가가 산정됩니다."
+    },
+    "adjustment_unknown": {
+      "fail": "조건 {tag}에 대한 조정이 이 계약에 없습니다.",
+      "suggestion": "조건 탭에 조정을 추가하거나, 발주에서 해당 조건을 삭제하세요."
+    },
+    "direct_claim": {
+      "fail": "청구는 기본계약이 아니라 개별 발주에서 합니다.",
+      "suggestion": "작업이 수행된 발주를 열고 그곳에서 청구하세요."
+    },
+    "duplicate_item": {
+      "fail": "항목 코드 {code}이(가) 단가 기간 {period}에 두 번 나타납니다.",
+      "suggestion": "단가표를 저장하기 전에 항목 코드마다 한 행만 남기세요."
+    },
+    "measured_over_ordered": {
+      "fail": "라인 {code}의 실측 {m}이(가) 발주 {o}을(를) 초과합니다. 추가 공사를 검토하세요.",
+      "suggestion": "추가 수량은 발주 변경으로 등록하세요."
+    },
+    "term_over_legal_max": {
+      "fail": "계약 기간 {years}년이 {source}(패키지)의 {max}년 한도를 넘습니다.",
+      "suggestion": "계약 기간을 발주처와 확인하세요. 한도는 패키지가 안내하는 값이며 강제되지 않습니다."
+    }
+  },
+  "estimate_archive": {
+    "arc_hash_mismatch": {
+      "fail": "지문이 일치하지 않습니다: 기록은 {actual}, 봉인은 {sealed}입니다. 기록이 변경된 것으로 간주하십시오."
+    },
+    "arc_total_mismatch": {
+      "fail": "봉인된 합계 {seal}이(가) 계약 금액 {award}과(와) {diff} 차이 납니다."
+    },
+    "arc_no_breakdown": {
+      "fail": "{n}개 항목에 자원 내역이 없어 나중에 단가를 추적할 수 없습니다."
+    },
+    "arc_no_markups": {
+      "fail": "견적에 봉인할 할증이 없습니다."
+    },
+    "arc_sealed_after_signing": {
+      "fail": "계약 서명 {days}일 후에 봉인되었습니다."
+    },
+    "arc_no_receipt": {
+      "fail": "상대방이 아직 지문을 확인하지 않았습니다."
+    },
+    "arc_open_not_closed": {
+      "fail": "개봉 {id}이(가) 회의록 없이 {days}일째 열려 있습니다."
+    },
+    "arc_open_no_reason": {
+      "fail": "개봉에는 사유와 참조가 필요합니다."
+    },
+    "arc_open_one_party": {
+      "fail": "한쪽 당사자만 있습니다. 다른 쪽이 없는 이유를 기록하십시오."
+    },
+    "var_basis_no_seal": {
+      "fail": "항목 {code}은(는) 원래 기준으로 산정되었지만 봉인된 견적이 없습니다."
+    },
+    "var_basis_deviation": {
+      "fail": "항목 {code}: {field}이(가) 메모 없이 {old}에서 {new}(으)로 변경되었습니다."
+    },
+    "var_new_resource_no_evidence": {
+      "fail": "새 자원 {res}에 가격 일자나 견적 참조가 없습니다."
+    },
+    "var_markup_not_sealed": {
+      "fail": "항목 {code}이(가) 봉인에 없는 할증 {m}을(를) 적용합니다."
+    },
+    "var_abnormal_carried_rate": {
+      "fail": "이월 비용 {c}이(가) 기준에서 {pct} % 벗어납니다."
+    },
+    "arc_mutation_refused": {
+      "fail": "봉인된 견적은 변경하거나 삭제할 수 없습니다. 이를 대체하는 새 버전을 봉인하십시오."
+    },
+    "contents_locked": "공식 개봉이 시작될 때까지 내용은 봉인 상태로 유지됩니다.",
+    "market_off": "봉인 견적은 이 프로젝트의 시장 프로필에 포함되지 않습니다.",
+    "contract_required": "견적을 계약 기준으로 봉인하려면 고객 계약이 필요합니다."
+  },
+  "boq_revision": {
+    "superseded_still_editable": {
+      "fail": "{label} 개정은 아직 편집할 수 있지만 이후 {later}이(가) 생성되었습니다. 여기서의 변경은 반영되지 않습니다",
+      "suggestion": "{label}을(를) 잠그거나 최신 개정에서 계속 작업하세요"
+    }
+  },
+  "schedule_baseline": {
+    "single_approved": {
+      "fail": "이 공정표에는 승인된 기준 계획이 둘 이상 있습니다({baselines}).",
+      "suggestion": "적용할 기준 계획을 승인하세요. 하나를 승인하면 나머지의 승인이 철회됩니다."
+    }
+  },
+  "project_catalogue": {
+    "unit_present": {
+      "fail": "단가 {code}에 단위가 없습니다.",
+      "suggestion": "단가의 기준 단위를 입력하세요. 예: m2, m3, h."
+    },
+    "duplicate_code": {
+      "fail": "코드 {code}가 이 프로젝트에서 둘 이상의 단가에 사용되고 있습니다.",
+      "suggestion": "코드당 단가를 하나만 두거나 변형 항목에 별도 코드를 지정하세요."
+    },
+    "currency_differs": {
+      "fail": "단가 {code}는 {currency} 기준이지만 프로젝트는 {project_currency}로 산정됩니다.",
+      "suggestion": "단가를 프로젝트 통화로 환산하거나 외화 사용이 의도된 것인지 확인하세요."
+    },
+    "override_far": {
+      "fail": "{code}의 로컬 단가가 원본 단가 {source_rate}와 {percent} % 차이가 납니다.",
+      "suggestion": "소수점이 잘못 찍혔는지 확인하거나 이 프로젝트에 다른 가격이 필요한 이유를 기록하세요."
+    },
+    "source_changed": {
+      "fail": "{code}의 원본 단가가 프로젝트에 복사된 후 {old}에서 {new}로 바뀌었습니다.",
+      "suggestion": "새 원본 단가를 적용하거나 로컬 단가를 의도적으로 유지하세요."
+    }
+  },
+  "schedule_mspdi_import": {
+    "task_dates": {
+      "missing_dates": "작업 {ref} \"{name}\"에 시작일 또는 종료일이 없습니다.",
+      "finish_before_start": "작업 {ref} \"{name}\"이(가) 시작일({start})보다 먼저 종료됩니다({finish}).",
+      "suggestion": "원본 공정표에서 날짜를 수정한 뒤 다시 내보내세요. 가져오기에서 날짜를 추측하지 않습니다."
+    },
+    "unique_ids": {
+      "duplicate_uid": "작업 ID {ref}이(가) 두 번 이상 나옵니다. 첫 번째 작업만 유지됩니다.",
+      "suggestion": "원본 공정표에서 모든 작업에 고유 ID를 부여하세요."
+    },
+    "links_resolve": {
+      "dangling_link": "작업 {ref} \"{name}\": 선행 작업 {predecessor}이(가) 파일에 없어 연결을 건너뜁니다.",
+      "duplicate_link": "작업 {ref} \"{name}\": 선행 작업 {predecessor}의 두 번째 연결은 건너뜁니다. 쌍마다 연결 하나만 유지합니다.",
+      "self_link": "작업 {ref} \"{name}\"이(가) 자기 자신과 연결되어 있어 연결을 건너뜁니다.",
+      "unknown_link_type": "작업 {ref} \"{name}\": 연결 유형 {type}을(를) 알 수 없어 완료-시작으로 읽습니다.",
+      "suggestion": "원본 공정표의 논리 연결을 확인하세요."
+    },
+    "values_in_range": {
+      "percent_out_of_range": "작업 {ref} \"{name}\": 진행률 {value}%가 0-100 범위를 벗어나 제한됩니다.",
+      "outline_gap": "작업 {ref} \"{name}\"이(가) 개요 수준을 건너뜁니다({level}). 위쪽의 가장 가까운 요약 작업 아래에 배치됩니다.",
+      "suggestion": "원본 공정표에서 진행률과 들여쓰기를 확인하세요."
+    },
+    "calendar_work_days": {
+      "calendar_no_work_days": "달력 {calendar}에 근무일이 없습니다.",
+      "suggestion": "원본 공정표에서 이 달력의 근무일을 지정하세요."
+    }
+  },
+  "schedule_pdf_import": {
+    "no_text_layer": {
+      "fail": "PDF에 텍스트 레이어가 없어 표를 읽을 수 없습니다.",
+      "suggestion": "일정을 MS Project XML, XER 또는 Excel로 내보낸 뒤 그 파일을 가져오세요."
+    },
+    "dates_parsed": {
+      "fail": "{row}행: 시작일 또는 종료일이 날짜가 아닙니다.",
+      "suggestion": "날짜 열과 일/월 순서를 확인하거나 원본의 날짜를 수정하세요."
+    },
+    "finish_before_start": {
+      "fail": "{row}행: 종료일이 시작일보다 앞섭니다.",
+      "suggestion": "원본 공정표의 날짜를 수정하세요."
+    },
+    "duration_mismatch": {
+      "fail": "{row}행: 인쇄된 기간이 시작일과 종료일 사이의 작업일 수와 다릅니다.",
+      "suggestion": "날짜는 유지됩니다. 기간 열과 프로젝트 달력을 확인하세요."
+    },
+    "unique_ids": {
+      "fail": "{row}행: 작업 ID가 다른 행에서 사용 중입니다.",
+      "suggestion": "원본 공정표에서 모든 작업에 고유 ID를 지정하세요."
+    },
+    "links_resolve": {
+      "fail": "{row}행: 선행 작업이 표에 있는 작업이 아닙니다.",
+      "suggestion": "선행 작업 열을 확인하세요. 확인되지 않는 연결은 건너뜁니다."
+    }
+  },
+  "commercial_control": {
+    "ok": "확인 완료, 문제 없음",
+    "cvr": {
+      "target_rate_basis": {
+        "fail": "단가가 있는 {total}개 항목 중 {missing}개에 목표 단가가 없어 판매 단가로 예산이 잡혔습니다 (예: {sample})",
+        "suggestion": "예산이 현장이 지켜야 할 원가가 되도록 이 항목들에 목표 원가 단가를 입력하세요"
+      },
+      "unmapped_cost": {
+        "fail": "{kind} {label}에 WBS나 원가 코드가 없습니다: 약정 {committed}, 실적 {actual}",
+        "suggestion": "CVR이 배치할 수 있도록 발주 행, 하도급 또는 송장을 WBS 요소에 연결하세요"
+      },
+      "wbs_rollup_reconciles": {
+        "fail": "WBS {label}: {field}은(는) {total}이지만 자체 행과 하위 요소의 합계는 {parts}입니다",
+        "suggestion": "원가 구조에서 보고서를 새로 고치거나 프로젝트 밖 WBS 요소에 연결된 행을 확인하세요"
+      }
+    },
+    "procurement": {
+      "line_over_committed": {
+        "fail": "항목 {ordinal}이(가) 초과 약정되었습니다: {budget_qty} 중 {committed_qty} 발주, 예산 {budget_value} 대비 {committed_value}",
+        "suggestion": "추가 약정 전에 중복 발주를 확인하거나 변경 또는 예산 전용을 등록하세요"
+      }
+    },
+    "approval_routes": {
+      "bands_contiguous": {
+        "gap": {
+          "fail": "{low} 이상 {high} 미만 금액은 어떤 승인자에게도 가지 않습니다 (단계 {step})",
+          "suggestion": "인접 구간을 넓히거나 단계를 추가하여 모든 금액에 승인자가 있게 하세요"
+        },
+        "overlap": {
+          "fail": "단계 {step}이(가) 하위 구간 {low} 이상 {high} 미만과 겹쳐 두 승인자가 모두 해당 금액에 서명합니다",
+          "suggestion": "둘 다 서명해야 하는 경우가 아니라면 각 구간은 이전 구간이 끝나는 곳에서 시작하세요"
+        },
+        "empty": {
+          "fail": "단계 {step}의 구간 {low}~{high}에는 어떤 금액도 포함되지 않습니다",
+          "suggestion": "최소값을 최대값보다 작게 하거나 상한이 없으면 최대값을 비워 두세요"
+        }
+      }
+    },
+    "valuation": {
+      "assessed_within_submitted": {
+        "fail": "행 {line}: 사정 수량 {assessed}이(가) 청구 수량 {submitted}보다 큽니다",
+        "suggestion": "청구한 수량까지만 사정하고 추가 작업은 변경으로 등록하세요"
+      },
+      "certified_within_assessed": {
+        "fail": "행 {line}: 확인 수량 {certified}이(가) 사정 수량 {assessed}보다 큽니다",
+        "suggestion": "사정한 수량까지만 확인하거나 먼저 행을 다시 사정하세요"
+      },
+      "cumulative_not_decreasing": {
+        "fail": "{line} 행: 누계 {cumulative}이(가) 이전 {prior}보다 낮지만 메모가 없습니다",
+        "suggestion": "재측정 또는 정정 사유를 메모로 남기세요"
+      }
+    }
+  },
+  "norm_base": {
+    "code_present": {
+      "fail": "{ordinal}행에 {base} 기준 코드가 없습니다. 기준에 따른 적산은 모든 행에 기준을 기재합니다.",
+      "suggestion": "행의 {classification} 분류에 기준 코드를 입력하세요."
+    },
+    "code_shape": {
+      "fail": "{ordinal}행의 \"{code}\"는 {base} 코드가 아닙니다. {example} 같은 코드가 필요합니다."
+    },
+    "legacy_prefix": {
+      "fail": "{ordinal}행의 \"{code}\"는 폐지된 접두어 {old}를 사용합니다. 현행 코드는 {new}입니다."
+    },
+    "resource_breakdown": {
+      "fail": "기준 행 {code}에 노무 시간 또는 평균 등급이 없습니다.",
+      "suggestion": "단위당 시간과 기준의 평균 등급을 포함한 노무 자원을 추가하세요."
+    },
+    "grade_range": {
+      "fail": "{ordinal}행의 등급 {grade}는 {min}~{max} 범위를 벗어나거나 {step} 단위가 아닙니다."
+    }
+  },
+  "public_funding": {
+    "markup_cap": {
+      "fail": "{funding}: {markup}는 {percent} %이며, 상한은 직접비의 {cap} %입니다 ({source}).",
+      "suggestion": "요율을 상한까지 낮추거나, 공공 자금으로 지급되지 않는 공사라면 자금 구분을 민간으로 설정하세요."
+    },
+    "investor_exact": {
+      "fail": "{funding} 발주자 적산: {markup}는 정확히 {cap} %여야 합니다 ({source})."
+    },
+    "material_price_evidence": {
+      "fail": "{funding}: {ordinal}행의 자재 {material}는 견적 {required}건 중 {count}건이며 가격 분석이 없습니다.",
+      "suggestion": "자재의 공급업체 견적을 기록하거나 가격 분석 보고서를 첨부하세요."
+    }
+  },
+  "vat_rate": {
+    "standard_rate": {
+      "fail": "{markup}이(가) {percent} %입니다. {country}의 표준 부가가치세율은 {rate} %입니다.",
+      "suggestion": "세금 행을 표준 세율로 설정하거나, 다른 세율이나 면세가 적용되는 이유를 견적에 기록하십시오."
+    }
+  },
+  "survey": {
+    "no_crs": {
+      "fail": "점 세트 {name}에 좌표계가 없습니다. 토량이나 필지 계산 전에 EPSG 또는 로컬 좌표계를 지정하세요.",
+      "suggestion": "프로젝트 좌표계를 설정한 다음 이 파일이 어떤 좌표계로 측량되었는지 지정하세요."
+    },
+    "crs_unconfirmed": {
+      "fail": "좌표계가 자동으로 감지되었습니다(신뢰도 {confidence}). 사용 전에 확인하세요.",
+      "suggestion": "프로젝트 좌표계 설정을 열어 감지된 좌표계를 확인하거나 다른 좌표계를 선택하세요."
+    },
+    "duplicate_point": {
+      "fail": "점 번호 {point_id}이(가) 서로 다른 좌표로 중복되었습니다.",
+      "suggestion": "측정값 하나만 남기세요. 잘못된 값이 있는 세트를 삭제하고 다시 가져오세요."
+    },
+    "traverse_misclosure": {
+      "fail": "트래버스 {name}의 폐합비는 1:{r}로 프로필 최소값 1:{min}보다 낮습니다.",
+      "suggestion": "각 변의 과대오차를 확인하고, 가장 약한 변을 재관측하거나 프로필 값을 확인하세요."
+    },
+    "level_misclosure": {
+      "fail": "수준측량 폐합차 {f} mm가 k·√km(k = {k} mm)를 초과합니다.",
+      "suggestion": "수준측량을 다시 하거나 사용한 수준점 표고를 확인하세요."
+    },
+    "cogo_parallel": {
+      "fail": "두 직선이 평행합니다: 교점이 없습니다.",
+      "suggestion": "방위각을 확인하거나 서로 교차하는 두 직선을 선택하십시오."
+    },
+    "cogo_two_solutions": {
+      "fail": "거리-거리 교회에 해가 두 개 있습니다. 하나를 선택하십시오.",
+      "suggestion": "기선의 올바른 쪽에 있는 점을 유지하십시오."
+    },
+    "angular_misclosure": {
+      "fail": "각 폐합오차 {a}\"가 {k}\" × √{n}을 초과합니다.",
+      "suggestion": "각도의 과대오차를 확인하고 재관측하거나 정확도 등급을 확인하십시오."
+    },
+    "level_arithmetic": {
+      "fail": "수준 야장 {name}: 산술 검사가 맞지 않습니다. ΣBS − ΣFS = {d}, 마지막 표고 − 처음 표고 = {r}.",
+      "suggestion": "읽음값과 각 행의 계산을 다시 확인하십시오."
+    },
+    "geoid_missing": {
+      "fail": "수직 기준 {v}에는 지오이드 격자 {g}가 필요하지만 설치되어 있지 않아 높이를 측정값 그대로 유지합니다.",
+      "suggestion": "관리자에게 격자 파일을 PROJ 데이터 폴더에 설치해 달라고 하거나 측정 높이를 유지하세요."
+    },
+    "legacy_grid": {
+      "fail": "좌표계 {epsg}는 {country}의 구 좌표계입니다. 주 좌표계는 {p}입니다.",
+      "suggestion": "도면이 사용하면 유지하세요. 새 작업은 보통 주 좌표계에서 합니다."
+    },
+    "local_grid_points": {
+      "fail": "현장 좌표계에는 공통점이 2개 이상 필요합니다.",
+      "suggestion": "현장 좌표계와 국가 좌표계 모두에서 알려진 점을 추가하세요."
+    },
+    "local_grid_residual": {
+      "fail": "{id}의 잔차 {r} mm가 {t} mm를 넘습니다.",
+      "suggestion": "두 목록에서 이 점을 확인하거나 검사점으로만 사용하세요."
+    },
+    "local_grid_scale": {
+      "fail": "축척 {s} ppm이 1과 {t} ppm 이상 다릅니다. 단위(피트 또는 미터)를 확인하세요.",
+      "suggestion": "두 좌표 목록이 같은 단위인지 확인하세요."
+    },
+    "ground_grid": {
+      "fail": "측설 시트의 거리는 평면 거리입니다. {d} m에서 지상/평면 차이는 {mm} mm입니다.",
+      "suggestion": "현장에서 잰 거리는 지상 거리입니다. 평면 거리를 결합 축척 계수로 나누세요."
+    },
+    "gsi_unit": {
+      "fail": "GSI 워드 {wi}의 단위 코드 {u}를 알 수 없습니다.",
+      "suggestion": "미터 또는 피트 단위로 파일을 다시 내보내세요."
+    },
+    "foot_definition": {
+      "fail": "파일은 피트인데 프로젝트는 미터를 씁니다. 피트 정의를 선택하세요.",
+      "suggestion": "국제 피트(0.3048 m) 또는 미국 측량 피트(1200/3937 m)를 선택하세요."
+    },
+    "raw_skipped": {
+      "fail": "계산 좌표가 없는 원시 관측 {n}건을 건너뛰었습니다.",
+      "suggestion": "컨트롤러에서 관측을 계산하고 좌표를 내보내세요."
+    },
+    "export_crs": {
+      "fail": "내보내기 좌표계 {a}가 프로젝트 좌표계 {b}와 다릅니다. 좌표를 변환했습니다.",
+      "suggestion": "받는 소프트웨어가 내보내기 좌표계를 기대하는지 확인하세요."
+    },
+    "control_check": {
+      "fail": "기준점 {id}: 검측값이 {r} mm 벗어나 허용 오차 {t} mm를 초과합니다.",
+      "suggestion": "점을 다시 관측하세요. 움직였다면 재설치할 때까지 이 점에서 측설하지 마세요."
+    },
+    "lsq_global_test": {
+      "fail": "조정의 전체 검정 불합격: sigma0 {s}, 잔차 가중 제곱합 {v}이(가) [{lo}, {hi}] 범위를 벗어났습니다.",
+      "suggestion": "사전 표준편차를 사용한 장비와 비교한 뒤, 표시된 관측에서 과대 오차를 찾으세요."
+    },
+    "lsq_outlier": {
+      "fail": "{obs}의 관측은 표준화 잔차가 {w}로 임계값 3.29를 넘습니다.",
+      "suggestion": "조정을 채택하기 전에 관측 기록을 확인하거나 다시 관측하세요."
+    },
+    "code_unknown": {
+      "fail": "코드 {code}가 코드 라이브러리에 없습니다({count}개 점).",
+      "suggestion": "라이브러리에 코드를 추가하거나 점의 코드를 수정하세요."
+    },
+    "string_short": {
+      "fail": "스트링 {name}에는 점이 하나뿐이어서 선이 그려지지 않습니다.",
+      "suggestion": "스트링의 두 번째 점을 코딩하거나 스트링 번호를 수정하세요."
+    },
+    "string_short_closed": {
+      "fail": "스트링 {name}은 닫혀 있지만 점이 {count}개뿐입니다.",
+      "suggestion": "닫힌 스트링에는 점이 최소 3개 필요합니다."
+    },
+    "ring_open": {
+      "fail": "그려진 다각형의 서로 다른 꼭짓점이 3개 미만입니다.",
+      "suggestion": "꼭짓점을 추가하거나 다각형을 삭제하세요."
+    },
+    "ring_crosses": {
+      "fail": "그려진 다각형이 E {e}, N {n} 근처에서 자기 자신과 교차합니다.",
+      "suggestion": "모서리가 더 이상 교차하지 않도록 꼭짓점을 옮기거나 삭제하세요."
+    },
+    "code_duplicate": {
+      "fail": "코드 라이브러리에 코드 {code}가 두 번 이상 있습니다.",
+      "suggestion": "코드당 항목을 하나만 남기세요."
+    }
+  },
+  "volumes": {
+    "no_overlap": {
+      "fail": "두 표면은 면적의 {p} %에서만 겹칩니다: 체적은 의미가 없습니다.",
+      "suggestion": "두 표면이 같은 좌표계에 있고 같은 지면을 덮는지 확인하세요."
+    },
+    "low_coverage": {
+      "fail": "면적의 {c} %에만 두 표면 모두 데이터가 있습니다(최소 {min} %).",
+      "suggestion": "표면이 없는 곳에 측점을 추가하거나 경계를 덮인 영역으로 줄이세요."
+    },
+    "coarse_scan": {
+      "fail": "이 체적은 사유 없이 거친 스캔(LOA10)에서 계산되었습니다.",
+      "suggestion": "측량 등급 스캔을 사용하거나 이 스캔으로 충분한 이유를 적으세요."
+    },
+    "bank_volume": {
+      "fail": "수량은 자연상태 체적(지반 내)이며 팽창계수는 적용되지 않았습니다.",
+      "suggestion": "내역 항목이 흐트러진 상태로 계량되면 흐트러진 절토량을 보내세요."
+    },
+    "no_ground_class": {
+      "fail": "포인트 클라우드에 지면점(클래스 2)이 없어 표면 {code}에 모든 점을 사용했습니다.",
+      "suggestion": "스캔 소프트웨어에서 클라우드를 분류하거나, 식생과 장비가 표면에 포함되지 않았는지 확인하세요."
+    },
+    "breakline_missed": {
+      "fail": "표면 {code}의 브레이크라인 {n}개 구간을 삼각형 변으로 유지하지 못했습니다.",
+      "suggestion": "브레이크라인이 서로 교차하지 않고 표면 안에 있는지 확인하세요."
+    },
+    "no_factors": {
+      "fail": "{material}의 팽창 및 다짐 계수가 없어 자연 상태 체적만 표시합니다.",
+      "suggestion": "토질 보고서에서 이 재료의 계수를 입력하세요."
+    },
+    "pad_ring_open": {
+      "fail": "패드 {name}의 외곽선이 면적을 가진 닫힌 링이 아닙니다.",
+      "suggestion": "꼭짓점을 3개 이상 그리고 링을 닫으세요."
+    },
+    "pad_self_intersects": {
+      "fail": "패드 {name}의 외곽선이 {n}번 자기 교차합니다.",
+      "suggestion": "변이 교차하지 않도록 꼭짓점을 옮기세요."
+    },
+    "pad_no_level": {
+      "fail": "패드 {name}에 계획고가 없습니다.",
+      "suggestion": "패드의 계획고를 미터 단위로 입력하세요."
+    },
+    "pad_batter_open": {
+      "fail": "패드 {name}의 비탈면 모서리 {n}개가 지표면에 닿지 않았습니다.",
+      "suggestion": "패드 주변의 지표면을 넓히거나 비탈면을 줄이세요."
+    }
+  },
+  "setting_out": {
+    "stake_off": {
+      "fail": "측설점 {id} 편차 {d} mm, 허용오차 {t} mm",
+      "suggestion": "점을 다시 측설하고 기록하거나 NCR 초안을 만드세요."
+    },
+    "record_untraceable": {
+      "fail": "측설 기록 {id}에 장비나 기준점이 없습니다.",
+      "suggestion": "장비와 기계점을 설치한 기준점을 입력하세요."
+    },
+    "sheet": {
+      "title": "측설 시트",
+      "project": "프로젝트",
+      "crs": "좌표계",
+      "request": "요청",
+      "tolerance": "허용오차",
+      "element": "부재",
+      "generated": "생성",
+      "point": "점",
+      "design_e": "설계 E",
+      "design_n": "설계 N",
+      "design_z": "설계 Z",
+      "measured_e": "측정 E",
+      "measured_n": "측정 N",
+      "verdict": "판정",
+      "by": "측정자",
+      "verdict_pass": "합격",
+      "verdict_fail": "불합격",
+      "verdict_open": "미측정",
+      "verdict_no_tolerance": "프로필 없음",
+      "counts": "합격: {passed} · 불합격: {failed} · 미측정: {open}",
+      "findings": "지적 사항",
+      "no_profile": "프로필이 없습니다. 설정하세요",
+      "d": "d (mm)",
+      "dz": "dZ (mm)",
+      "scale": "평면 / 지상",
+      "scale_line": "결합 축척 계수 {csf} (k {k}, h {h} m): 평면 {grid} m = 지상 {ground} m"
+    },
+    "profile_uncovered": {
+      "fail": "종단면이 측점 {c}을(를) 포함하지 않습니다.",
+      "suggestion": "종단면을 연장하거나 측설 목록을 그 범위로 제한하십시오."
+    },
+    "spiral_skipped": {
+      "fail": "클로소이드 매개변수가 없어 요소 {n}을(를) 건너뛰었습니다.",
+      "suggestion": "클로소이드 길이와 두 반경을 포함하여 선형을 다시 내보내십시오."
+    },
+    "stake_unresolved": {
+      "fail": "말뚝 {id}이(가) 허용오차를 벗어났으며 NCR도 승인된 편차도 없습니다.",
+      "suggestion": "NCR 초안을 작성하거나 사유와 함께 편차를 승인하세요."
+    },
+    "radius_below_min": {
+      "fail": "{ip}의 반경 {r} m가 {v} km/h 최소 반경 {rmin} m보다 작습니다.",
+      "suggestion": "반경을 늘리거나 설계 속도를 낮추고 사유를 기록하세요."
+    },
+    "curves_overlap": {
+      "fail": "곡선 {a}와 {b}가 겹칩니다: 길이 {have} m 직선 중 {need} m가 필요합니다.",
+      "suggestion": "반경 하나를 줄이거나 교점을 옮기세요."
+    }
+  },
+  "land_parcels": {
+    "area_mismatch": {
+      "fail": "필지 {id}: 계산 면적 {a} m2가 대장 면적 {l} m2와 허용 오차보다 크게 다릅니다 ({t}).",
+      "suggestion": "경계점을 등록부 등본과 대조하거나 면적이 다른 이유를 기록하세요."
+    },
+    "ring_invalid": {
+      "fail": "필지 {id}: 경계가 닫히지 않았거나 스스로 교차합니다.",
+      "suggestion": "경계점이 교차 없이 필지를 한 바퀴 돌도록 고치세요."
+    },
+    "zone_not_acquired": {
+      "fail": "작업 구역이 아직 취득하지 않은 필지 {id}에 걸칩니다 ({area} m2).",
+      "suggestion": "공사 전에 필지를 취득하거나 출입을 합의하거나, 작업 구역을 옮기세요."
+    },
+    "overlap": {
+      "fail": "필지 {a}와 {b}가 {area} m2 겹칩니다.",
+      "suggestion": "두 필지가 같은 점을 쓰도록 공통 경계를 고치세요."
+    },
+    "gap": {
+      "fail": "필지 {a}와 {b} 사이에 {gap} m 틈이 있습니다.",
+      "suggestion": "두 필지가 같은 경계점을 쓰게 하거나 그 띠가 다른 필지에 속함을 확인하세요."
+    },
+    "id_format": {
+      "fail": "지번 {id}이(가) {label} 형식과 맞지 않습니다 (예: {example}).",
+      "suggestion": "지번을 등록부에 적힌 그대로 옮기세요."
+    },
+    "pdf": {
+      "title": "필지 조서",
+      "project": "프로젝트",
+      "crs": "좌표계",
+      "method": "방법",
+      "method_value": "경계 좌표로 면적 계산 (좌표법), 소수 {decimals}자리 반올림, m2",
+      "printed": "인쇄자",
+      "legal": "대장 면적 (m2)",
+      "computed": "계산 면적 (m2)",
+      "diff": "차이 (m2)",
+      "status": "상태",
+      "rights": "권리",
+      "cost": "비용",
+      "findings": "지적 사항",
+      "total": "합계, {count}필지",
+      "acquired_of": "취득 {acquired} / {total}",
+      "findings_title": "지적 사항",
+      "no_findings": "지적 사항이 없습니다.",
+      "disclaimer": "소유자와 권리는 이 프로젝트에 기록된 대로 표시됩니다. 이 조서는 법률 의견이나 등록부 등본이 아닙니다.",
+      "status_needed": "필요",
+      "status_negotiating": "협의 중",
+      "status_acquired": "취득",
+      "status_expropriation": "수용"
+    },
+    "subdivision_area": {
+      "fail": "분할 면적 {a} + {b}이(가) 원 필지 {p}과(와) 다릅니다(차이 {d} m²).",
+      "suggestion": "분할선을 확인하십시오. 각 부분의 합은 원 필지와 같아야 합니다."
+    },
+    "corner_rpp": {
+      "fail": "경계점 {id}의 정확도 {r} m가 {limit} m를 초과합니다.",
+      "suggestion": "경계점을 재측량하거나 지정된 정확도 등급을 확인하십시오."
+    },
+    "setback": {
+      "fail": "건축 범위 {f}이(가) 경계 {b}에서 {d} m 떨어져 있습니다. 필요한 이격거리 {s} m.",
+      "suggestion": "필요한 이격거리에 대해 건축 범위의 위치를 확인하십시오."
+    }
+  },
+  "monitoring": {
+    "crossed": {
+      "fail": "점 {id}의 변위 {d} mm 또는 변화율 {r} mm/day가 {level} 기준을 초과했습니다",
+      "suggestion": "측점과 구조물을 점검한 뒤 메모와 함께 경보를 확인하십시오."
+    },
+    "level": {
+      "ok": "정상",
+      "alert": "주의",
+      "action": "관리",
+      "alarm": "경보"
+    },
+    "risk": {
+      "title": "계측점 {id}, {level} 단계",
+      "description": "변위 {d} mm, 변화율 {r} mm/day ({profile} 기준). 모니터링이 초안을 열었습니다. 검토하고 담당자를 지정하십시오."
+    },
+    "report": {
+      "title": "계측 경보 보고서",
+      "project": "프로젝트",
+      "crs": "좌표계",
+      "profile": "기준값 프로파일",
+      "generated": "생성일",
+      "point": "계측점",
+      "baseline": "기준값 (m)",
+      "latest": "최신값 (m)",
+      "displacement": "변위 (mm)",
+      "rate": "변화율 (mm/day)",
+      "level": "단계",
+      "acknowledged": "확인됨",
+      "counts": "경보: {alarm} · 관리: {action} · 주의: {alert} · 정상: {ok}",
+      "findings": "발견 사항",
+      "no_profile": "프로파일이 없습니다. 설정하십시오",
+      "ack_yes": "예",
+      "ack_no": "아니오"
+    },
+    "forecast": {
+      "fail": "점 {id}이(가) {d}일 후 {level}에 도달할 것으로 예측됩니다.",
+      "suggestion": "임계값에 도달하기 전에 추가 측정을 계획하고 추세를 검토하십시오."
+    }
+  },
+  "stockpiles": {
+    "density_assumed": {
+      "fail": "밀도는 가정이며 실측이 아닙니다. 톤은 그 추정만큼만 믿을 수 있습니다.",
+      "suggestion": "시료를 달아 보거나 공급업체 납품서에서 밀도를 가져오세요."
+    },
+    "variance_high": {
+      "fail": "측량이 장부 재고와 {v} % 다르며 허용치 {t} %를 넘습니다.",
+      "suggestion": "밀도와 기준 표면을 확인한 뒤, 차이가 실제라면 조정을 제안하고 확인하세요."
+    }
+  },
+  "mine_survey": {
+    "compliance_outside": {
+      "fail": "기간 달성률 {c} %가 허용 범위 {lo}-{hi} %를 벗어났습니다.",
+      "suggestion": "계획과 측량을 확인하고 청구 전에 기간 메모에 차이의 이유를 적으세요."
+    },
+    "truck_differs": {
+      "fail": "트럭 대수 기준 톤수가 측량 톤수와 {v} % 차이 나며 점검 기준 {t} %를 넘습니다.",
+      "suggestion": "회당 적재량과 밀도를 확인한 뒤 두 표면을 다시 비교하세요."
+    },
+    "material_unassigned": {
+      "fail": "재료 폴리곤이 단위의 {p} %만 덮습니다. 나머지는 밀도와 톤수가 없습니다."
+    },
+    "overbreak": {
+      "fail": "갱도 여굴 {o} % (설계 미달 단면 {n}개)가 점검 기준 {t} %를 넘습니다."
+    },
+    "profile_outside": {
+      "fail": "측점 {c} m의 단면이 갱도의 설계 측점 범위를 벗어났습니다."
+    },
+    "hole_collar": {
+      "fail": "천공 {id}: 공구가 설계에서 {v} m 벗어나 허용오차 {t} m를 넘습니다."
+    },
+    "hole_depth": {
+      "fail": "천공 {id}: 깊이가 설계와 {v} m 달라 허용오차 {t} m를 넘습니다."
+    }
+  },
+  "hongkong": {
+    "sopo_applicability": {
+      "fail": "Cap. 652(지급보장)가 이 계약에 적용됩니다: 청구 후 30일 이내 지급 회신, 60일 이내 지급"
+    },
+    "sopo_private_scope_check": {
+      "fail": "민간 계약은 신축 또는 Building Authority 승인이 필요한 공사일 때만 Cap. 652 대상입니다: 범위를 확인하세요"
+    },
+    "sopo_response_late": {
+      "fail": "{date}까지 지급 회신이 송달되지 않았습니다: 청구액은 분쟁 상태이며 재정에 회부할 수 있습니다"
+    },
+    "sopo_payment_term_exceeds_60": {
+      "fail": "지급 기간 {n}일이 Cap. 652가 허용하는 60일을 초과합니다"
+    },
+    "sopo_response_term_exceeds_30": {
+      "fail": "지급 회신 기간 {n}일이 Cap. 652가 허용하는 30일을 초과합니다"
+    },
+    "sopo_adjudication_window": {
+      "fail": "지급 분쟁이 발생했습니다: {date}까지 재정 신청 통지를 송달하세요"
+    },
+    "contract_pay_when_paid": {
+      "fail": "pay-when-paid 조항: Cap. 652는 조건부 지급 조항을 무효로 합니다"
+    },
+    "levy_missing": {
+      "fail": "공사가 HK$3,000,000을 초과하지만 내역서에 CIC 부담금(0.5%) 또는 CWR 부담금(0.03%)이 없습니다"
+    },
+    "levy_below_threshold": {
+      "fail": "공사가 HK$3,000,000 이하입니다: CIC 및 CWR 부담금이 없습니다"
+    },
+    "tax_nonzero": {
+      "fail": "VAT 또는 GST 행이 부과되었으나 홍콩에는 해당 세금이 없습니다: 0으로 설정하세요"
+    },
+    "retention_over_limit": {
+      "fail": "유보금 {x}이 계약 한도 {limit}를 초과합니다"
+    },
+    "pc_sum_no_attendance": {
+      "fail": "프라임 코스트 금액에 이윤 및 관리(attendance) 항목이 없습니다"
+    },
+    "index_attribution": {
+      "fail": "ArchSD 입찰가격지수에 출처 표시가 없습니다: Architectural Services Department를 명시하세요"
+    }
+  },
+  "tender": {
+    "recipient_outside_radius": {
+      "fail": "업체가 현장에서 {distance} km 떨어져 있어 검색 반경 {radius} km 밖입니다",
+      "suggestion": "이 지역에서 일하는 업체라면 유지하거나 반경을 넓히세요."
+    }
+  },
+  "de": {
+    "payment_discount_unagreed": {
+      "fail": "계약에 합의되지 않은 지급 할인 {discount}이 적용되었습니다 (VOB/B 16 (5) 2)",
+      "suggestion": "할인율과 기간을 하도급 계약에 기록하거나 할인 없이 지급하세요."
+    },
+    "retention_over_vob_cap": {
+      "fail": "지급당 유보금 {rate}%가 {maximum}%를 초과합니다 (VOB/B 17 (6) 1)",
+      "suggestion": "지급당 유보금을 VOB/B 상한으로 낮추세요."
+    }
+  },
+  "bundle": {
+    "project_share_missing": {
+      "fail": "항목 {code}에 프로젝트 {project}의 배분이 없어 비용을 나눌 수 없습니다.",
+      "suggestion": "프로젝트 수량을 입력하세요. 이 항목을 쓰지 않으면 0입니다."
+    },
+    "share_sum_mismatch": {
+      "fail": "항목 {code}의 배분 합계는 {sum}, 항목 수량은 {qty}입니다.",
+      "suggestion": "배분 또는 수량을 고쳐 정확히 일치시키세요."
+    },
+    "share_cost_line_missing": {
+      "fail": "항목 {code}의 {project} 배분에 원가 항목이 없어 원가 보고서에 나타나지 않습니다.",
+      "suggestion": "이 배분에 프로젝트의 원가 항목을 선택하세요."
+    },
+    "entity_missing": {
+      "fail": "프로젝트 {project}에 법인이 없어 계약서에 구매자를 적을 수 없습니다.",
+      "suggestion": "프로젝트 설정에서 그룹 회사에 연결하세요."
+    },
+    "project_over_budget": {
+      "fail": "{project}: 낙찰 금액 {net}이 예산 {budget}을 {delta} 초과합니다.",
+      "suggestion": "프로젝트 예산을 확인하거나 낙찰 전에 초과분을 승인하세요."
+    },
+    "award_split_unreconciled": {
+      "fail": "프로젝트 배분 합계는 {sum}, 낙찰 금액은 {total}입니다.",
+      "suggestion": "배분을 다시 계산하세요. 반올림 차액은 가장 큰 프로젝트로 갑니다."
+    },
+    "calloff_project_not_in_bundle": {
+      "fail": "프로젝트 {project}는 이 통합 구매에 포함되지 않습니다.",
+      "suggestion": "통합 구매에 포함된 프로젝트에만 발주하세요."
+    },
+    "calloff_over_share": {
+      "fail": "{project}는 항목 {code}에서 {share} {unit} 중 {used}를 발주했습니다.",
+      "suggestion": "프로젝트 배분을 늘리거나 추가 수량을 먼저 승인하세요."
+    },
+    "bidder_blocked": {
+      "fail": "{vendor}는 협력업체 명부에서 차단되어 낙찰할 수 없습니다.",
+      "suggestion": "명부에서 차단을 해제하거나 다른 업체에 낙찰하세요."
+    }
+  },
+  "gaeb_exchange": {
+    "item_description_not_empty": {
+      "fail": "항목 {ordinal}에 내용이 없습니다",
+      "suggestion": "항목에 짧은 내용을 입력하세요. 수신자는 이를 기준으로 내역서를 확인합니다"
+    },
+    "unit_specified_per_item": {
+      "fail": "항목 {ordinal}에 단위가 없습니다",
+      "suggestion": "항목의 단위(m, m2, m3, 개, ...)를 입력하세요"
+    },
+    "quantity_present_x83": {
+      "fail": "항목 {ordinal}에 수량이 없습니다",
+      "suggestion": "입찰자가 단가를 적어야 할 수량을 입력하세요"
+    },
+    "unit_price_present_x84": {
+      "fail": "항목 {ordinal}에 단가가 없습니다",
+      "suggestion": "파일을 보내기 전에 모든 항목에 단가를 입력하세요"
+    },
+    "total_price_calculated_correctly": {
+      "fail": "항목 {ordinal}: 합계 {total}이(가) 수량 × 단가({expected})와 일치하지 않습니다",
+      "suggestion": "항목 합계를 다시 계산하세요"
+    },
+    "lv_numbering_consistent": {
+      "fail": "항목 번호 {ordinal}이(가) 두 번 이상 사용되었습니다",
+      "suggestion": "항목마다 고유한 항목 번호를 부여하세요"
+    },
+    "oz_format_valid": {
+      "fail": "항목 번호 '{ordinal}'이(가) GAEB 항목 번호 형식에 맞지 않습니다",
+      "suggestion": "최대 5단계까지, 단계마다 14자 이내의 영문자나 숫자를 사용하세요. 예: 01.02.0030"
+    },
+    "currency_element_present": {
+      "fail": "데이터 교환에 통화가 지정되어 있지 않습니다",
+      "suggestion": "파일에 표시되도록 프로젝트 통화를 설정하세요"
+    },
+    "xml_schema_valid": {
+      "fail": "파일이 유효한 GAEB DA XML 3.3이 아닙니다 ({reason})",
+      "suggestion": "보내는 프로그램에서 GAEB DA XML 3.3 형식으로 파일을 다시 내보내세요"
+    },
+    "phase_structure_valid": {
+      "fail": "{phase} 파일의 구조가 해당 단계와 맞지 않습니다: {problems}",
+      "suggestion": "파일이 올바른 단계이며 완전한지 확인하세요"
+    },
+    "bidder_info_present_x84": {
+      "fail": "파일에 입찰자 이름이 없습니다",
+      "suggestion": "파일의 입찰자 정보에 회사명을 입력하세요"
+    }
+  },
+  "pointcloud": {
+    "out_of_tolerance": {
+      "fail": "{surface} 위 스캔 점의 {share} %가 허용오차 ±{tol} mm를 벗어납니다. 한도는 {limit} %입니다.",
+      "suggestion": "히트맵을 열어 빨간색과 파란색 구역을 현장에서 확인하고, 수량을 쓰기 전에 보수하거나 다시 측량하십시오."
+    },
+    "low_coverage": {
+      "fail": "스캔이 설계면 {surface}의 {share} %를 덮습니다. 최소 {floor} %가 필요합니다.",
+      "suggestion": "빠진 구역을 스캔하거나, 통계를 스캔된 부분에만 해당하는 것으로 읽으십시오."
+    },
+    "no_overlap": {
+      "fail": "설계면 {surface} 위에 스캔 점이 하나도 없습니다.",
+      "suggestion": "스캔과 설계가 같은 좌표계에 있고 올바른 면이 선택되었는지 확인하십시오."
+    }
+  },
+  "pointcloud_report": {
+    "title": "스캔 대 설계",
+    "scan": "스캔",
+    "design": "설계면",
+    "tolerance": "허용오차",
+    "points": "비교 / 읽은 점 수",
+    "mean": "평균 편차",
+    "rms": "제곱평균제곱근",
+    "p95": "절대 편차의 P95",
+    "within": "허용오차 이내",
+    "high": "설계보다 높음",
+    "low": "설계보다 낮음",
+    "coverage": "덮인 설계 면적",
+    "findings": "지적 사항",
+    "map": "편차 지도 (블록별 최악 셀)"
+  },
+  "design": {
+    "estimate_unpriced": {
+      "fail": "항목 '{position}'에 단가가 없어 설계 견적에서 제외됩니다.",
+      "suggestion": "이 항목의 단가를 입력하거나 원가 항목을 선택하세요."
+    },
+    "revision_awaiting_decision": {
+      "fail": "모델 개정 {number}이(가) {days}일째 승인을 기다리고 있습니다.",
+      "suggestion": "견적이 현재 모델을 따르도록 개정을 승인하거나 반려하세요."
+    },
+    "estimate_quantity_missing": {
+      "fail": "항목 '{position}'에 모델 수량이 없거나 일부 요소에 측정 수량이 없습니다.",
+      "suggestion": "선택한 요소에 측정 수량이 있는지 확인하거나 수량을 직접 입력하십시오."
+    },
+    "brief_plausible": {
+      "unknown_type": "건물 유형 '{value}'을(를) 알 수 없습니다.",
+      "gfa_invalid": "연면적은 양수여야 합니다.",
+      "storeys_invalid": "층수는 1 이상의 정수여야 합니다.",
+      "storeys_over_type_max": "이 건물 유형은 최대 {max}층으로 계획됩니다.",
+      "quality_invalid": "품질은 경제, 표준, 고급 중 하나여야 합니다.",
+      "height_over_limit": "층 높이가 {height} m로 높이 제한 {limit} m를 넘습니다.",
+      "clear_height_below_minimum": "반자높이 {clear} m가 국가 최소값 {minimum} m보다 낮습니다.",
+      "storey_too_small": "각 층이 {footprint} m2로 최소 {minimum} m2보다 작습니다.",
+      "footprint_over_plot": "건축면적 {footprint} m2가 대지 {plot} m2보다 큽니다.",
+      "fx_invalid": "환율은 양수여야 합니다.",
+      "source_missing": "이 건물 유형의 '{field}' 값을 주는 출처가 없습니다. 브리프에 입력하세요.",
+      "wwr_invalid": "창면적비는 0과 1 사이여야 합니다.",
+      "value_invalid": "'{field}'은(는) 타당한 범위의 양수여야 합니다."
+    }
+  },
+  "bim_link": {
+    "elements_unlinked": {
+      "fail": "모델 {model}: {element_type} 유형의 요소 {count}개가 어떤 내역 항목에도 연결되지 않았습니다.",
+      "suggestion": "BIM 뷰어에서 요소를 연결하거나 모델이 측정하는 단위(m, m2, m3, kg, 개)를 항목에 지정하십시오."
+    },
+    "position_no_elements": {
+      "fail": "항목 {ordinal}은(는) 모델 {model}에 연결되어 있지만 해당 모델의 요소가 하나도 연결되어 있지 않습니다.",
+      "suggestion": "BIM 뷰어에서 요소를 연결하거나 모델이 측정하는 단위(m, m2, m3, kg, 개)를 항목에 지정하십시오."
+    },
+    "unit_no_quantity": {
+      "fail": "단위 {unit}의 항목 {ordinal}은(는) 연결된 요소 {count}개에서 수량을 받지 못합니다. 모델에 해당 차원의 값이 없습니다.",
+      "suggestion": "BIM 뷰어에서 요소를 연결하거나 모델이 측정하는 단위(m, m2, m3, kg, 개)를 항목에 지정하십시오."
+    },
+    "suggestion": "BIM 뷰어에서 요소를 연결하거나 모델이 측정하는 단위(m, m2, m3, kg, 개)를 항목에 지정하십시오."
+  },
+  "cost_types": {
+    "position_unsplit": {
+      "fail": "{line}에 자원이 없어 예산 전체가 기타로 들어갔습니다",
+      "suggestion": "항목의 자원을 추가하거나 금액을 올바른 원가 유형으로 옮기세요"
+    },
+    "resources_unpriced": {
+      "fail": "{line}에 프로젝트 통화로 환산할 환율이 없는 통화로 단가가 매겨진 자원이 있어 배분에 포함되지 않았습니다: {resources}",
+      "suggestion": "프로젝트 통화 설정에서 환율을 추가한 뒤 예산을 다시 생성하세요"
+    },
+    "unknown_type": {
+      "fail": "{line}의 범주는 \"{category}\"이며 원가 유형이 아닙니다",
+      "suggestion": "행을 노무비, 재료비, 장비비, 하도급 또는 기타로 설정하세요"
+    }
+  },
+  "invoice_posting": {
+    "within_commitment": {
+      "fail": "송장 {invoice}이(가) {commitment}의 잔여 금액 {remaining}을(를) {excess} 초과합니다",
+      "suggestion": "약정을 늘리는 변경 지시를 승인하거나 송장 금액을 수정하십시오"
+    },
+    "commitment_currency": {
+      "fail": "송장 {invoice}은(는) {invoice_currency}이지만 {commitment}은(는) {commitment_currency}입니다",
+      "suggestion": "송장을 해당 발주서 또는 하도급 계약의 통화로 입력하십시오"
+    },
+    "commitment_retention": {
+      "fail": "송장 {invoice}의 유보금은 {retention}으로, {commitment}에서 합의한 유보금 {expected}({percent}%)보다 적습니다",
+      "suggestion": "합의된 유보금을 공제하거나 적용하지 않는 이유를 기록하십시오"
+    },
+    "duplicate_number": {
+      "fail": "이 공급업체의 송장 번호 {invoice}이(가) 이미 입력되어 있습니다",
+      "fail_other_project": "이 공급업체의 송장 번호 {invoice}이(가) 다른 프로젝트에 이미 입력되어 있습니다",
+      "suggestion": "이전 송장을 여십시오. 같은 문서라면 이 송장을 취소하십시오"
+    },
+    "possible_duplicate": {
+      "fail": "송장 {invoice}은(는) 송장 {other}과(와) 공급업체, 금액({amount}), 날짜({on})가 같습니다",
+      "suggestion": "같은 송장이 다른 번호로 두 번 입력되지 않았는지 확인하십시오"
+    },
+    "payment_date_before_invoice": {
+      "fail": "지급 예정일 {scheduled}이(가) 송장 날짜 {invoice_date}보다 앞섭니다",
+      "suggestion": "지급 예정일을 송장 날짜 이후로 설정하십시오"
+    },
+    "unallocated_change_order": {
+      "fail": "배분될 때까지 {commitment}에 반영되지 않는 변경 지시: {count}",
+      "suggestion": "이 변경 지시를 배분하세요: 관련된 각 주문 또는 하도급의 몫을 입력하세요"
+    },
+    "po_line_within_balance": {
+      "fail": "송장 {invoice}의 항목 {line}이(가) 잔액 {balance}을(를) {excess} 초과합니다",
+      "suggestion": "초과분을 충당하는 변경 지시를 승인하거나 항목 금액을 수정하세요"
+    }
+  },
+  "invoice_release": {
+    "overdue_unreleased": {
+      "fail": "송장 {invoice}은(는) {scheduled}에 지급 예정이었으나 회계로 넘어가지 않았습니다",
+      "suggestion": "분개 내보내기에 포함하거나 예정 지급일을 옮기세요"
+    }
+  },
+  "co_allocation": {
+    "sum": {
+      "fail": "변경 지시 {code}의 배분 합계는 {allocated}이며 금액 {amount}과(와) 다릅니다",
+      "suggestion": "배분 합계가 변경 지시 금액과 같도록 조정하세요"
+    },
+    "missing": {
+      "fail": "변경 지시 {code}은(는) 여러 약정에 걸쳐 있으며({count}) 배분되지 않았습니다",
+      "suggestion": "이 변경 지시를 배분하세요: 각 주문 또는 하도급의 금액을 입력하세요"
+    }
+  },
+  "boq_quantity_link": {
+    "inherit_missing_variables": {
+      "fail": "항목 {ordinal}: 상위 섹션 요소 {total}개 중 {left_out}개에 {variables}이(가) 없어 수량에서 제외됩니다",
+      "suggestion": "모델 요소에 속성을 추가하거나 항목의 수식에서 변수 값을 지정하세요"
+    },
+    "inherit_ancestor_without_elements": {
+      "fail": "항목 {ordinal}은(는) 상위 섹션에서 수량을 가져오지만, 위의 어떤 섹션도 더 이상 모델 요소에 연결되어 있지 않습니다",
+      "suggestion": "섹션을 모델 요소에 다시 연결하거나, 항목에 자체 요소 또는 수동 수량을 지정하세요"
     }
   }
 }

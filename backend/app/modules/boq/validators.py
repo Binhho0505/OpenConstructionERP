@@ -363,6 +363,44 @@ class MarkupCumulativeBaseIsSettled(ValidationRule):
         return results
 
 
+class TaxIncludedAndTaxMarkup(ValidationRule):
+    """A bill that says tax is in its prices must not also add a tax markup."""
+
+    rule_id = "boq.markup.tax_included_and_tax_markup"
+    name = "Tax included in prices excludes a tax markup"
+    standard = "universal"
+    severity = Severity.WARNING
+    category = RuleCategory.CONSISTENCY
+    description = (
+        "The bill declares its unit prices already contain the consumption tax and also carries "
+        "an active tax markup, so the tax is counted twice."
+    )
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        """One finding naming the first active tax markup when the flag is set."""
+        data = context.data if isinstance(context.data, dict) else {}
+        if data.get("tax_included_in_prices") is not True:
+            return []
+        taxes = [m for m in _active(_get_markups(context)) if m.get("category") == "tax"]
+        if not taxes:
+            return []
+        locale = _locale(context)
+        markup = str(taxes[0].get("name") or "")
+        return [
+            RuleResult(
+                rule_id=self.rule_id,
+                rule_name=self.name,
+                severity=self.severity,
+                category=self.category,
+                passed=False,
+                message=translate("boq_markup.tax_included_and_tax_markup.fail", locale, markup=markup),
+                element_ref=_ref(taxes[0]),
+                suggestion=translate("boq_markup.tax_included_and_tax_markup.suggestion", locale),
+                details={"markup": markup},
+            )
+        ]
+
+
 class EmbeddedExportRoundingGap(ValidationRule):
     """A sale-rate export whose cent rounding drifts from the editor total."""
 
@@ -857,9 +895,161 @@ _BOQ_MARKUP_RULES: tuple[ValidationRule, ...] = (
     MarkupPercentageWithinBand(),
     MarkupCumulativeBaseIsSettled(),
     TenderAdjustmentIsPlausible(),
+    TaxIncludedAndTaxMarkup(),
 )
 
+
+class AlignedPriceNotInRate(ValidationRule):
+    """Resource prices were aligned with the sheet but the unit rate stayed."""
+
+    rule_id = "boq.resources.aligned_rate_kept"
+    name = "Aligned resource prices did not reach the unit rate"
+    standard = "universal"
+    severity = Severity.WARNING
+    category = RuleCategory.CONSISTENCY
+    description = (
+        "Price alignment rewrote the resource rows of this position, but its buildup "
+        "cannot re-derive the unit rate, so the rate still reflects the old prices."
+    )
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        """One finding per leaf position stamped ``rate_kept`` by price alignment."""
+        locale = _locale(context)
+        results: list[RuleResult] = []
+        for position in _leaf_positions(context):
+            stamp = _position_metadata(position).get("price_alignment")
+            if not isinstance(stamp, dict) or not stamp.get("rate_kept"):
+                continue
+            ordinal = str(position.get("ordinal") or "?")
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=False,
+                    message=translate("boq_resources.aligned_rate_kept.fail", locale, ordinal=ordinal),
+                    element_ref=str(position.get("id")) if position.get("id") else None,
+                    suggestion=translate("boq_resources.aligned_rate_kept.suggestion", locale),
+                    details={"region": stamp.get("region"), "rows": len(stamp.get("rows") or [])},
+                )
+            )
+        return results
+
+
+# ── Model quantity links of a BIM-linked section (Issue #592) ────────────────
+
+
+def _quantity_links(context: ValidationContext) -> list[dict[str, Any]]:
+    """Inherit links as ``BOQService.quantity_link_rule_block`` serialises them."""
+    data = context.data
+    links = data.get("quantity_links") if isinstance(data, dict) else None
+    return [link for link in links if isinstance(link, dict)] if isinstance(links, list) else []
+
+
+def _ordinals(context: ValidationContext) -> dict[str, str]:
+    data = context.data
+    positions = data.get("positions") if isinstance(data, dict) else None
+    return {
+        str(p.get("id")): str(p.get("ordinal") or "?")
+        for p in positions or []
+        if isinstance(p, dict) and p.get("id") is not None
+    }
+
+
+class InheritLinkMissingVariables(ValidationRule):
+    """A line taking its quantity from its section left elements out for lack of a variable.
+
+    The left-out elements are not counted as zero, they are not counted at
+    all, so the line is under-measured until the model carries the parameter
+    or the estimator imposes a value for it.
+    """
+
+    rule_id = "boq.quantity_link.inherit_missing_variables"
+    name = "Section elements left out of a line quantity"
+    standard = "universal"
+    severity = Severity.WARNING
+    category = RuleCategory.COMPLETENESS
+    description = "Some elements of the section lack a variable the line's formula needs."
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        """One finding per inherit link whose last compute left elements out."""
+        locale = _locale(context)
+        ordinals = _ordinals(context)
+        results: list[RuleResult] = []
+        for link in _quantity_links(context):
+            variables = [str(v) for v in link.get("missing_variables") or []]
+            left_out = int(link.get("left_out") or 0)
+            if not link.get("ancestor_has_elements", True) or not variables or not left_out:
+                continue
+            position_id = str(link.get("position_id") or "")
+            total = left_out + int(link.get("kept") or 0)
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=False,
+                    message=translate(
+                        "boq_quantity_link.inherit_missing_variables.fail",
+                        locale,
+                        ordinal=ordinals.get(position_id, "?"),
+                        left_out=left_out,
+                        total=total,
+                        variables=", ".join(variables),
+                    ),
+                    element_ref=position_id or None,
+                    suggestion=translate("boq_quantity_link.inherit_missing_variables.suggestion", locale),
+                    details={"missing_variables": variables, "left_out": left_out, "total": total},
+                )
+            )
+        return results
+
+
+class InheritLinkAncestorWithoutElements(ValidationRule):
+    """A line takes its quantity from its section, but no section above it has elements any more."""
+
+    rule_id = "boq.quantity_link.inherit_ancestor_without_elements"
+    name = "Section above a line lost its model elements"
+    standard = "universal"
+    severity = Severity.WARNING
+    category = RuleCategory.CONSISTENCY
+    description = "The line reads the elements of its section, and the section is no longer linked to any."
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        """One finding per inherit link with no BIM-linked ancestor."""
+        locale = _locale(context)
+        ordinals = _ordinals(context)
+        results: list[RuleResult] = []
+        for link in _quantity_links(context):
+            if link.get("ancestor_has_elements", True):
+                continue
+            position_id = str(link.get("position_id") or "")
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=False,
+                    message=translate(
+                        "boq_quantity_link.inherit_ancestor_without_elements.fail",
+                        locale,
+                        ordinal=ordinals.get(position_id, "?"),
+                    ),
+                    element_ref=position_id or None,
+                    suggestion=translate("boq_quantity_link.inherit_ancestor_without_elements.suggestion", locale),
+                    details={"link_id": link.get("link_id")},
+                )
+            )
+        return results
+
+
 _BOQ_RESOURCE_RULES: tuple[ValidationRule, ...] = (
+    InheritLinkMissingVariables(),
+    InheritLinkAncestorWithoutElements(),
+    AlignedPriceNotInRate(),
     UnitRateNotRederivedFromUntrustedBuildup(),
     EmbeddedExportRoundingGap(),
     TakeoffQuantityWithoutDrawingRevision(),
@@ -978,6 +1168,49 @@ _BOQ_BRANCH_RULES: tuple[ValidationRule, ...] = (
     BranchDivergedFromMain(),
     BranchConflictsUnresolved(),
 )
+
+
+class RevisionSupersededStillEditable(ValidationRule):
+    """An older formal revision that is still editable invites edits that never reach the newer one."""
+
+    rule_id = "boq.revision.superseded_still_editable"
+    name = "A superseded revision is locked"
+    standard = "universal"
+    severity = Severity.WARNING
+    category = RuleCategory.CONSISTENCY
+    description = (
+        "Once a later revision has been raised, changes made to an earlier one do not carry "
+        "over; lock the earlier revision or keep working in the latest one."
+    )
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        """Flag an unlocked bill that has a later revision in its lineage."""
+        data = context.data
+        block = data.get("revision") if isinstance(data, dict) else None
+        if not isinstance(block, dict) or block.get("is_locked"):
+            return []
+        later = [str(label) for label in block.get("later_labels") or []]
+        if not later:
+            return []
+        locale = _locale(context)
+        label = str(block.get("label") or "")
+        return [
+            RuleResult(
+                rule_id=self.rule_id,
+                rule_name=self.name,
+                severity=self.severity,
+                category=self.category,
+                passed=False,
+                message=translate(
+                    "boq_revision.superseded_still_editable.fail", locale, label=label, later=", ".join(later)
+                ),
+                suggestion=translate("boq_revision.superseded_still_editable.suggestion", locale, label=label),
+                details={"label": label, "later_labels": later},
+            )
+        ]
+
+
+_BOQ_REVISION_RULES: tuple[ValidationRule, ...] = (RevisionSupersededStillEditable(),)
 
 
 # ── Excel round-trip review rules ───────────────────────────────────────────
@@ -1127,10 +1360,12 @@ def register_boq_roundtrip_rules() -> None:
 
 
 def register_boq_branch_rules() -> None:
-    """Register the estimate-branch rules under the same universal set."""
-    for rule in _BOQ_BRANCH_RULES:
+    """Register the estimate-branch and formal-revision rules under the same universal set."""
+    for rule in (*_BOQ_BRANCH_RULES, *_BOQ_REVISION_RULES):
         rule_registry.register(rule, [BOQ_MARKUP_RULE_SET])
-    logger.debug("Registered %d boq branch validation rules", len(_BOQ_BRANCH_RULES))
+    logger.debug(
+        "Registered %d boq branch and revision validation rules", len(_BOQ_BRANCH_RULES) + len(_BOQ_REVISION_RULES)
+    )
 
 
 register_boq_markup_rules()

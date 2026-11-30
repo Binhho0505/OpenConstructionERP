@@ -14,6 +14,7 @@ import {
   FileText,
   Award,
   DollarSign,
+  Percent,
   ClipboardList,
   Pencil,
   Trash2,
@@ -49,6 +50,7 @@ import {
 } from '@/shared/ui';
 import { Toggle } from '@/shared/ui/Toggle';
 import { MoneyDisplay } from '@/shared/ui/MoneyDisplay';
+import { SubcontractTermsPanel } from './SubcontractTermsPanel';
 import { DateDisplay } from '@/shared/ui/DateDisplay';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
@@ -56,6 +58,9 @@ import { PrequalModal } from './PrequalModal';
 import { RatingStars } from './RatingStars';
 import { ScorecardTile } from './ScorecardTile';
 import { LienWaiverPanel } from './LienWaiverPanel';
+import { AgreementDocumentsPanel } from './AgreementDocumentsPanel';
+import { CertificateReview } from './CertificateReview';
+import { DocumentPolicyPanel } from './DocumentPolicyPanel';
 import { AwardEligibilityBanner } from './AwardEligibilityBanner';
 import { InsuranceStatusPanel } from './InsuranceStatusPanel';
 import { PaymentRowActions } from './PaymentInsuranceGate';
@@ -64,6 +69,8 @@ import { subcontractorsGuide } from './subcontractorsGuide';
 import { InsightsPanel, InsightsToggleButton, useModuleInsights } from '@/features/insights';
 import { buildSubcontractorsInsights } from './subcontractorsInsights';
 import { useToastStore } from '@/stores/useToastStore';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { BudgetLinePicker } from '@/features/costmodel/BudgetLinePicker';
 import { getErrorMessage } from '@/shared/lib/api';
 import {
   listSubcontractors,
@@ -106,9 +113,9 @@ import {
 } from '@/features/contracts/hakedis';
 import { fmtPercent, fmtFixed } from '@/shared/lib/formatters';
 
-type DrawerTab = 'scope' | 'payments' | 'ratings' | 'retention';
+type DrawerTab = 'scope' | 'payments' | 'deductions' | 'ratings' | 'retention';
 
-const DRAWER_TABS: readonly DrawerTab[] = ['scope', 'payments', 'ratings', 'retention'];
+const DRAWER_TABS: readonly DrawerTab[] = ['scope', 'payments', 'deductions', 'ratings', 'retention'];
 
 function isDrawerTab(value: string | null): value is DrawerTab {
   return value !== null && (DRAWER_TABS as readonly string[]).includes(value);
@@ -318,7 +325,7 @@ function HowSubcontractorsWork() {
             {t('nav.procurement', { defaultValue: 'Procurement' })}
           </ModLink>{' '}
           ·{' '}
-          <ModLink to="/tendering">
+          <ModLink to="/tenders">
             {t('nav.tendering', { defaultValue: 'Tendering' })}
           </ModLink>{' '}
           ·{' '}
@@ -1111,6 +1118,13 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                       icon: DollarSign,
                     },
                     {
+                      id: 'deductions',
+                      label: t('subcontractors.tab_deductions', {
+                        defaultValue: 'Deductions',
+                      }),
+                      icon: Percent,
+                    },
+                    {
                       id: 'ratings',
                       label: t('subcontractors.tab_ratings', {
                         defaultValue: 'Ratings',
@@ -1161,6 +1175,7 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   agreements={agreements}
                 />
               )}
+              {tab === 'deductions' && <SubcontractTermsPanel agreements={agreements} />}
               {tab === 'ratings' && (
                 <RatingsTab
                   subcontractorId={sub.id}
@@ -1185,33 +1200,10 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                     defaultValue: 'Certificates',
                   })}
                 </p>
-                <div className="flex flex-wrap gap-2">
-                  {(certsQ.data ?? []).map((c) => {
-                    const today = new Date().toISOString().slice(0, 10);
-                    const isExpired = !!c.valid_until && c.valid_until < today;
-                    const expiresSoon =
-                      !!c.valid_until &&
-                      !isExpired &&
-                      c.valid_until <=
-                        new Date(Date.now() + 60 * 86_400_000)
-                          .toISOString()
-                          .slice(0, 10);
-                    return (
-                      <Badge
-                        key={c.id}
-                        variant={
-                          c.revoked || isExpired
-                            ? 'error'
-                            : expiresSoon
-                              ? 'warning'
-                              : 'success'
-                        }
-                      >
-                        {certTypeLabel(c.cert_type, t)}
-                        {c.valid_until ? ` · ${c.valid_until}` : ''}
-                      </Badge>
-                    );
-                  })}
+                <div className="flex flex-col gap-2">
+                  {(certsQ.data ?? []).map((c) => (
+                    <CertificateReview key={c.id} cert={c} label={certTypeLabel(c.cert_type, t)} />
+                  ))}
                 </div>
               </div>
             )}
@@ -1304,6 +1296,9 @@ function ScopeTab({
           {agreements.map((a) => (
             <AgreementRow key={a.id} agreement={a} />
           ))}
+          <Card padding="sm">
+            <DocumentPolicyPanel projectId={agreements[0]?.project_id} />
+          </Card>
         </>
       )}
       {creating && (
@@ -1352,8 +1347,10 @@ function AgreementRow({ agreement }: { agreement: Agreement }) {
           />
         </span>
       </div>
+      <AgreementBudgetLine agreement={agreement} />
       <LienWaiverRequirementToggle agreement={agreement} />
       <AgreementChangesSection agreementId={agreement.id} />
+      <AgreementDocumentsPanel agreement={agreement} />
       {packages.length > 0 && (
         <div className="mt-3 border-t border-border-light pt-3 space-y-1.5">
           {packages.map((wp) => (
@@ -1371,6 +1368,52 @@ function AgreementRow({ agreement }: { agreement: Agreement }) {
         </div>
       )}
     </Card>
+  );
+}
+
+/**
+ * Budget line (cost code x cost type) an agreement commits against. Editors
+ * change it; read-only roles see the same control disabled with the reason.
+ */
+function AgreementBudgetLine({ agreement }: { agreement: Agreement }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const addToast = useToastStore((s) => s.addToast);
+  const userRole = useAuthStore((s) => s.userRole);
+  const canEdit = userRole === 'admin' || userRole === 'manager' || userRole === 'editor';
+
+  const mutation = useMutation({
+    mutationFn: (budgetLineId: string | null) =>
+      updateAgreement(agreement.id, { budget_line_id: budgetLineId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['subcontractors'] });
+      qc.invalidateQueries({ queryKey: ['costmodel'] });
+    },
+    onError: (err) => addToast({ type: 'error', title: getErrorMessage(err) }),
+  });
+
+  return (
+    <div className="mt-3 flex items-center justify-between gap-3 border-t border-border-light pt-3">
+      <span className="text-xs text-content-secondary">
+        {t('costmodel.ctg_pick_label', { defaultValue: 'Budget line' })}
+      </span>
+      <div className="min-w-0 max-w-[60%] flex-1">
+        <BudgetLinePicker
+          projectId={agreement.project_id}
+          value={agreement.budget_line_id ?? null}
+          onChange={(id) => mutation.mutate(id)}
+          disabled={!canEdit || mutation.isPending}
+          disabledReason={
+            canEdit
+              ? undefined
+              : t('costmodel.ctg_pick_readonly', {
+                  defaultValue: 'Your role can read budget lines but not change this link.',
+                })
+          }
+          data-testid="agreement-budget-line-inline"
+        />
+      </div>
+    </div>
   );
 }
 

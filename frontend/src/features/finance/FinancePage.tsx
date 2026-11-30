@@ -1,6 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -68,11 +68,13 @@ import { apiGet, apiPost, apiPatch, downloadWithAuth, extractErrorMessageFromBod
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import { ContactSearchInput } from '@/shared/ui/ContactSearchInput';
 import { InvoicePurchaseOrderField } from './InvoicePurchaseOrderField';
+import { InvoiceApprovalGate, InvoiceCommitmentCheck, InvoiceSubcontractField } from './InvoiceCommitmentCheck';
 import { useContractLineOptions } from './contractLineOptions';
 import { InvoiceLinesEditor } from './InvoiceLinesEditor';
 import {
   editorLinesFromInvoice,
   invoiceTotals as linesTotals,
+  lineNet,
   linesToPayload,
   newEditorLine,
   vatChoices,
@@ -101,13 +103,16 @@ import { PayeeTotalsTab } from './PayeeTotalsTab';
 import { OpenItemsImportModal } from './OpenItemsImportModal';
 import { EInvoiceModal } from './EInvoiceModal';
 import { downloadInvoicePdf, downloadPaymentPdf } from './api';
+import { IssueDocumentButton } from '@/features/doc-templates/IssueDocumentButton';
+import { useLayoutCustomizer } from '@/features/doc-templates';
 import { PURCHASING_DOCUMENT_LOCALES } from '@/shared/lib/documentExport';
 import { RecordPdfButton } from '@/shared/ui/RegisterExport';
 import { financeGuide } from './financeGuide';
 import { DEFAULT_FINANCE_TAB, isFinanceTab, type FinanceTab } from './financeTabs';
 import { UnlinkedTwinBanner } from '@/features/subcontractors/UnlinkedTwinBanner';
-import { fmtList, fmtPercent, fmtFixed, fmtNumberForInput } from '@/shared/lib/formatters';
+import { fmtDate, fmtList, fmtPercent, fmtFixed, fmtNumberForInput } from '@/shared/lib/formatters';
 import { matchesSearch } from '@/shared/lib/highlightMatch';
+import { useRoleGate } from '@/shared/lib/useRoleGate';
 import { VideoHint } from '@/features/videos/VideoHint';
 
 // English fallbacks for the computed `finance.payment_status_*` keys. The default used to be
@@ -197,6 +202,19 @@ interface Invoice {
   contact_id?: string | null;
   // The purchase order a payable invoice bills, when one was picked.
   purchase_order_id?: string | null;
+  // Or the subcontract agreement it bills; never both.
+  subcontract_agreement_id?: string | null;
+  // When the payment is planned, beside the contractual due date.
+  scheduled_payment_date?: string | null;
+  submitted_by?: string | null;
+  submitted_at?: string | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
+  submitted_by_name?: string | null;
+  approved_by_name?: string | null;
+  released_at?: string | null;
+  released_export_id?: string | null;
+  release_overdue?: boolean;
   invoice_date?: string | null;
   currency_code?: string | null;
   notes?: string | null;
@@ -1184,6 +1202,8 @@ const INITIAL_BUDGET_FORM = { wbs_code: '', category: '', original_budget: '', n
 
 function BudgetsTab({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
+  // Budget lines are written by editors and up; a viewer sees the buttons, disabled, with the reason.
+  const { reason: editReason } = useRoleGate('editor');
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
@@ -1651,7 +1671,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
                   defaultValue: 'Create Budget from Estimate',
                 })}
               </Button>
-              <Button variant="secondary" onClick={() => setShowCreate(true)}>
+              <Button variant="secondary" disabledReason={editReason} onClick={() => setShowCreate(true)}>
                 {t('finance.new_budget', { defaultValue: 'New Budget Line' })}
               </Button>
             </div>
@@ -1709,7 +1729,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
               exportBudgetsMut.isPending ? (
                 <Loader2 size={14} className="animate-spin" />
               ) : (
-                <Download size={14} />
+                <Upload size={14} />
               )
             }
             onClick={() => exportBudgetsMut.mutate()}
@@ -1720,7 +1740,8 @@ function BudgetsTab({ projectId }: { projectId: string }) {
           <Button
             variant="secondary"
             size="sm"
-            icon={<Upload size={14} />}
+            icon={<Download size={14} />}
+            disabledReason={editReason}
             onClick={() => {
               setShowImport(true);
               setImportFile(null);
@@ -1734,6 +1755,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
             variant="primary"
             size="sm"
             icon={<Plus size={14} />}
+            disabledReason={editReason}
             onClick={() => setShowCreate(true)}
           >
             {t('finance.new_budget', { defaultValue: 'New Budget Line' })}
@@ -1835,9 +1857,10 @@ function BudgetsTab({ projectId }: { projectId: string }) {
                     <button
                       type="button"
                       onClick={() => openEditBudget(b)}
-                      title={t('finance.edit_budget', { defaultValue: 'Edit Budget Line' })}
+                      disabled={!!editReason}
+                      title={editReason ?? t('finance.edit_budget', { defaultValue: 'Edit Budget Line' })}
                       aria-label={t('finance.edit_budget', { defaultValue: 'Edit Budget Line' })}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-oe-blue transition-colors"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-oe-blue transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Pencil size={14} />
                     </button>
@@ -1926,9 +1949,10 @@ function BudgetsTab({ projectId }: { projectId: string }) {
                   <button
                     type="button"
                     onClick={() => openEditBudget(b)}
-                    title={t('finance.edit_budget', { defaultValue: 'Edit Budget Line' })}
+                    disabled={!!editReason}
+                    title={editReason ?? t('finance.edit_budget', { defaultValue: 'Edit Budget Line' })}
                     aria-label={t('finance.edit_budget', { defaultValue: 'Edit Budget Line' })}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-oe-blue transition-colors"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-oe-blue transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Pencil size={14} />
                   </button>
@@ -2020,7 +2044,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
                 }
               }}
             >
-              <Upload size={24} className="text-content-tertiary mb-2" />
+              <Download size={24} className="text-content-tertiary mb-2" />
               <p className="text-sm text-content-secondary text-center">
                 {importFile
                   ? importFile.name
@@ -2079,7 +2103,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
                 {importPending ? (
                   <Loader2 size={16} className="animate-spin mr-1.5" />
                 ) : (
-                  <Upload size={16} className="mr-1.5" />
+                  <Download size={16} className="mr-1.5" />
                 )}
                 <span>{t('finance.import_btn', { defaultValue: 'Import' })}</span>
               </Button>
@@ -2103,6 +2127,10 @@ function BudgetsTab({ projectId }: { projectId: string }) {
  */
 export function InvoicesTab({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
+  const invoiceLayout = useLayoutCustomizer(
+    'finance.invoice',
+    t('finance.invoice_document', { defaultValue: 'Invoice' }),
+  );
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
   const { confirm, ...confirmProps } = useConfirm();
@@ -2179,6 +2207,10 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
     status: 'draft',
     // Optional order this payable invoice bills. Empty means not linked.
     purchase_order_id: '',
+    // Or the subcontract agreement it bills. Choosing one clears the other.
+    subcontract_agreement_id: '',
+    // The planned payment date, distinct from the contractual due date.
+    scheduled_payment_date: '',
   });
   const [invoiceErrors, setInvoiceErrors] = useState<Record<string, string>>({});
   const invoiceDateRef = useRef<HTMLInputElement>(null);
@@ -2188,6 +2220,13 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
   const invoiceModalOpen = showCreate || isEditingInvoice;
   // A supplier invoice line can name the contract line it bills.
   const contractLineChoices = useContractLineOptions(projectId, invoiceModalOpen);
+  // The linked order's lines, from the posting check, for each invoice line to name one.
+  const [poLineChoices, setPoLineChoices] = useState<{ value: string; label: string }[]>([]);
+  const handlePoLines = useCallback(
+    (rows: { po_line_id: string; description: string }[]) =>
+      setPoLineChoices(rows.map((r) => ({ value: r.po_line_id, label: r.description }))),
+    [],
+  );
 
   // The invoice currently being issued as an EN 16931 e-invoice, if any.
   const [einvoiceFor, setEinvoiceFor] = useState<Invoice | null>(null);
@@ -2226,6 +2265,8 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
       // Shown exactly as stored. A person sees the state the machine wrote.
       status: inv.status || 'draft',
       purchase_order_id: inv.purchase_order_id ?? '',
+      subcontract_agreement_id: inv.subcontract_agreement_id ?? '',
+      scheduled_payment_date: (inv.scheduled_payment_date ?? '').split('T')[0] || '',
     });
     setInvoiceErrors({});
     setEditingInvoice(inv);
@@ -2318,12 +2359,15 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
         metadata: invoiceMetadataWithBuyerReference(null, data.buyer_reference),
         purchase_order_id:
           data.direction === 'payable' && data.purchase_order_id ? data.purchase_order_id : undefined,
+        subcontract_agreement_id:
+          data.direction === 'payable' && data.subcontract_agreement_id ? data.subcontract_agreement_id : undefined,
+        scheduled_payment_date: data.scheduled_payment_date || undefined,
       });
     },
     onSuccess: () => {
       void invalidateFinanceFigures(queryClient);
       setShowCreate(false);
-      setInvoiceForm({ direction: 'payable', counterparty: '', contact_id: '', invoice_date: todayStr, due_date: '', invoice_number: '', lines: [newEditorLine(defaultVat)], lines_dirty: false, currency: projectCurrency, description: '', buyer_reference: '', status: 'draft', purchase_order_id: '' });
+      setInvoiceForm({ direction: 'payable', counterparty: '', contact_id: '', invoice_date: todayStr, due_date: '', invoice_number: '', lines: [newEditorLine(defaultVat)], lines_dirty: false, currency: projectCurrency, description: '', buyer_reference: '', status: 'draft', purchase_order_id: '', subcontract_agreement_id: '', scheduled_payment_date: '' });
       addToast({ type: 'success', title: t('finance.invoice_created', { defaultValue: 'Invoice created successfully' }) });
     },
     onError: (e: Error) =>
@@ -2371,6 +2415,11 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
         // Null unlinks. A receivable invoice never bills a purchase order.
         purchase_order_id:
           data.form.direction === 'payable' && data.form.purchase_order_id ? data.form.purchase_order_id : null,
+        subcontract_agreement_id:
+          data.form.direction === 'payable' && data.form.subcontract_agreement_id
+            ? data.form.subcontract_agreement_id
+            : null,
+        scheduled_payment_date: data.form.scheduled_payment_date || null,
         ...(statusChanged ? { status: data.form.status } : {}),
       });
     },
@@ -2505,6 +2554,7 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
 
   return (
     <div className="space-y-4">
+      {invoiceLayout.drawer}
       {/* Explanation */}
       <p className="text-sm text-content-secondary">
         {t('finance.invoices_explanation', {
@@ -2545,7 +2595,7 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
               exportInvoicesMut.isPending ? (
                 <Loader2 size={14} className="animate-spin" />
               ) : (
-                <Download size={14} />
+                <Upload size={14} />
               )
             }
             onClick={() => exportInvoicesMut.mutate()}
@@ -2569,7 +2619,7 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
             size="sm"
             icon={<Plus size={14} />}
             onClick={() => {
-              setInvoiceForm({ direction: subTab, counterparty: '', contact_id: '', invoice_date: todayStr, due_date: '', invoice_number: '', lines: [newEditorLine(defaultVat)], lines_dirty: false, currency: projectCurrency, description: '', buyer_reference: '', status: 'draft', purchase_order_id: '' });
+              setInvoiceForm({ direction: subTab, counterparty: '', contact_id: '', invoice_date: todayStr, due_date: '', invoice_number: '', lines: [newEditorLine(defaultVat)], lines_dirty: false, currency: projectCurrency, description: '', buyer_reference: '', status: 'draft', purchase_order_id: '', subcontract_agreement_id: '', scheduled_payment_date: '' });
               setInvoiceErrors({});
               setShowCreate(true);
             }}
@@ -2644,7 +2694,7 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                   ? {
                       label: t('finance.new_invoice', { defaultValue: 'New Invoice' }),
                       onClick: () => {
-                        setInvoiceForm({ direction: subTab, counterparty: '', contact_id: '', invoice_date: todayStr, due_date: '', invoice_number: '', lines: [newEditorLine(defaultVat)], lines_dirty: false, currency: projectCurrency, description: '', buyer_reference: '', status: 'draft', purchase_order_id: '' });
+                        setInvoiceForm({ direction: subTab, counterparty: '', contact_id: '', invoice_date: todayStr, due_date: '', invoice_number: '', lines: [newEditorLine(defaultVat)], lines_dirty: false, currency: projectCurrency, description: '', buyer_reference: '', status: 'draft', purchase_order_id: '', subcontract_agreement_id: '', scheduled_payment_date: '' });
                         setInvoiceErrors({});
                         setShowCreate(true);
                       },
@@ -2772,6 +2822,16 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                             defaultValue: inv.status,
                           })}
                         </Badge>
+                        {inv.released_at && (
+                          <div className="mt-0.5 text-2xs text-content-tertiary" data-testid={`invoice-released-${inv.id}`}>
+                            {t('finance.released_badge', { defaultValue: 'Released to accounting' })}
+                          </div>
+                        )}
+                        {inv.release_overdue && (
+                          <div className="mt-0.5 text-2xs text-semantic-warning" data-testid={`invoice-release-overdue-${inv.id}`}>
+                            {t('finance.release_overdue', { defaultValue: 'Payment date passed, not released' })}
+                          </div>
+                        )}
                       </td>
                       <td className="text-right">
                         <div className="flex items-center justify-end gap-1">
@@ -2799,7 +2859,16 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                             download={(locale) => downloadInvoicePdf(inv.id, locale, inv.invoice_number)}
                             locales={PURCHASING_DOCUMENT_LOCALES}
                             testId={`invoice-pdf-${inv.id}`}
+                            onCustomize={invoiceLayout.open({ recordId: inv.id, projectId: projectId || null })}
                           />
+                          {isReceivable(inv) && (
+                            <IssueDocumentButton
+                              kind="finance.invoice"
+                              recordId={inv.id}
+                              fallbackName={inv.invoice_number || 'invoice'}
+                              testId={`invoice-document-${inv.id}`}
+                            />
+                          )}
                           {inv.status === 'draft' && (
                             <Button
                               variant="secondary"
@@ -2814,22 +2883,45 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                             </Button>
                           )}
                           {inv.status === 'pending' && isManager && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={async () => {
-                                const ok = await confirm({
-                                  title: t('finance.confirm_approve_title', { defaultValue: 'Approve invoice?' }),
-                                  message: t('finance.confirm_approve_msg', { defaultValue: 'This invoice will be approved for payment.' }),
-                                  confirmLabel: t('finance.approve', { defaultValue: 'Approve' }),
-                                  variant: 'warning',
-                                });
-                                if (ok) approveMutation.mutate(inv.id);
+                            <InvoiceApprovalGate
+                              invoice={{
+                                ...inv,
+                                invoice_date: inv.invoice_date ?? inv.issue_date,
+                                currency_code: inv.currency_code ?? inv.currency,
                               }}
-                              loading={approveMutation.isPending}
                             >
-                              {t('finance.approve', { defaultValue: 'Approve' })}
-                            </Button>
+                              {(blocked) => (
+                                <>
+                                {blocked && (
+                                  <span
+                                    className="max-w-[18rem] text-2xs text-semantic-error"
+                                    data-testid={`invoice-approve-blocked-${inv.id}`}
+                                  >
+                                    {blocked}
+                                  </span>
+                                )}
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={!!blocked}
+                                  title={blocked ?? undefined}
+                                  data-testid={`invoice-approve-${inv.id}`}
+                                  onClick={async () => {
+                                    const ok = await confirm({
+                                      title: t('finance.confirm_approve_title', { defaultValue: 'Approve invoice?' }),
+                                      message: t('finance.confirm_approve_msg', { defaultValue: 'This invoice will be approved for payment.' }),
+                                      confirmLabel: t('finance.approve', { defaultValue: 'Approve' }),
+                                      variant: 'warning',
+                                    });
+                                    if (ok) approveMutation.mutate(inv.id);
+                                  }}
+                                  loading={approveMutation.isPending}
+                                >
+                                  {t('finance.approve', { defaultValue: 'Approve' })}
+                                </Button>
+                                </>
+                              )}
+                            </InvoiceApprovalGate>
                           )}
                           {canMarkPaid(inv.status) && isManager && (
                             <Button
@@ -2917,7 +3009,16 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                         download={(locale) => downloadInvoicePdf(inv.id, locale, inv.invoice_number)}
                         locales={PURCHASING_DOCUMENT_LOCALES}
                         testId={`invoice-card-pdf-${inv.id}`}
+                        onCustomize={invoiceLayout.open({ recordId: inv.id, projectId: projectId || null })}
                       />
+                      {isReceivable(inv) && (
+                        <IssueDocumentButton
+                          kind="finance.invoice"
+                          recordId={inv.id}
+                          fallbackName={inv.invoice_number || 'invoice'}
+                          testId={`invoice-document-${inv.id}`}
+                        />
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center justify-between text-xs text-content-tertiary">
@@ -3280,10 +3381,50 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                   projectId={projectId}
                   contactId={invoiceForm.contact_id}
                   value={invoiceForm.purchase_order_id}
-                  onChange={(poId) => setInvoiceForm((f) => ({ ...f, purchase_order_id: poId }))}
+                  onChange={(poId) =>
+                    setInvoiceForm((f) => ({ ...f, purchase_order_id: poId, subcontract_agreement_id: poId ? '' : f.subcontract_agreement_id }))
+                  }
                   amountSubtotal={linesTotals(invoiceForm.lines).subtotal}
                   invoiceId={editingInvoice?.id}
                 />
+                {invoiceForm.contact_id && (
+                  <div className="mt-2">
+                    <InvoiceSubcontractField
+                      projectId={projectId}
+                      contactId={invoiceForm.contact_id}
+                      value={invoiceForm.subcontract_agreement_id}
+                      onChange={(agreementId) =>
+                        setInvoiceForm((f) => ({
+                          ...f,
+                          subcontract_agreement_id: agreementId,
+                          purchase_order_id: agreementId ? '' : f.purchase_order_id,
+                        }))
+                      }
+                    />
+                  </div>
+                )}
+                <div className="mt-2">
+                  <InvoiceCommitmentCheck
+                    input={{
+                      project_id: projectId,
+                      invoice_id: editingInvoice?.id,
+                      contact_id: invoiceForm.contact_id || undefined,
+                      invoice_number: invoiceForm.invoice_number || undefined,
+                      invoice_date: invoiceForm.invoice_date || undefined,
+                      due_date: invoiceForm.due_date || undefined,
+                      scheduled_payment_date: invoiceForm.scheduled_payment_date || undefined,
+                      currency_code: invoiceForm.currency || projectCurrency || '',
+                      amount_subtotal: fmtNumberForInput(linesTotals(invoiceForm.lines).subtotal),
+                      retention_amount: editingInvoice?.retention_amount || '0',
+                      purchase_order_id: invoiceForm.purchase_order_id || undefined,
+                      subcontract_agreement_id: invoiceForm.subcontract_agreement_id || undefined,
+                      lines: invoiceForm.lines
+                        .filter((l) => l.po_line_id)
+                        .map((l) => ({ po_line_id: l.po_line_id as string, amount: fmtNumberForInput(lineNet(l)) })),
+                    }}
+                    onPoLines={handlePoLines}
+                  />
+                </div>
               </WideModalField>
             )}
 
@@ -3333,6 +3474,28 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                     </select>
                   );
                 })()}
+                {(editingInvoice?.submitted_at || editingInvoice?.approved_at) && (
+                  <p className="mt-1 text-2xs text-content-tertiary" data-testid="invoice-approval-trail">
+                    {editingInvoice.submitted_at &&
+                      t('finance.submitted_by_on', {
+                        defaultValue: 'Submitted by {{name}} on {{date}}',
+                        name: editingInvoice.submitted_by_name || '-',
+                        date: fmtDate(editingInvoice.submitted_at),
+                      })}
+                    {editingInvoice.submitted_at && editingInvoice.approved_at ? ' · ' : ''}
+                    {editingInvoice.released_at &&
+                      ` · ${t('finance.released_on', {
+                        defaultValue: 'Released to accounting on {{date}}',
+                        date: fmtDate(editingInvoice.released_at),
+                      })}`}
+                    {editingInvoice.approved_at &&
+                      t('finance.approved_by_on', {
+                        defaultValue: 'Approved by {{name}} on {{date}}',
+                        name: editingInvoice.approved_by_name || '-',
+                        date: fmtDate(editingInvoice.approved_at),
+                      })}
+                  </p>
+                )}
               </WideModalField>
             )}
           </WideModalSection>
@@ -3377,6 +3540,9 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                 contractLineOptions={
                   invoiceForm.direction === 'payable' ? contractLineChoices.data : undefined
                 }
+                poLineOptions={
+                  invoiceForm.direction === 'payable' && invoiceForm.purchase_order_id ? poLineChoices : undefined
+                }
               />
             </div>
           </WideModalSection>
@@ -3393,6 +3559,23 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                 className={inputCls}
               />
             </WideModalField>
+            {invoiceForm.direction === 'payable' && (
+              <WideModalField
+                label={t('finance.scheduled_payment_date', { defaultValue: 'Scheduled payment date' })}
+                span={2}
+                hint={t('finance.scheduled_payment_date_hint', {
+                  defaultValue: 'When you plan to pay. Payment runs and the cash-flow forecast use it before the due date.',
+                })}
+              >
+                <input
+                  type="date"
+                  value={invoiceForm.scheduled_payment_date}
+                  onChange={(e) => setInvoiceForm((f) => ({ ...f, scheduled_payment_date: e.target.value }))}
+                  className={inputCls}
+                  data-testid="invoice-scheduled-payment-date"
+                />
+              </WideModalField>
+            )}
             <WideModalField
               label={t('finance.notes', { defaultValue: 'Notes / Description' })}
               span={2}
@@ -3425,6 +3608,10 @@ function PaymentsTab({
   onGoToInvoices: () => void;
 }) {
   const { t } = useTranslation();
+  const paymentLayout = useLayoutCustomizer(
+    'finance.payment',
+    t('finance.payment_document', { defaultValue: 'Payment record' }),
+  );
 
   const {
     data: paymentPage,
@@ -3477,6 +3664,7 @@ function PaymentsTab({
 
   return (
     <Card padding="none">
+      {paymentLayout.drawer}
       {/* Header bar */}
       <div className="p-4 border-b border-border-light flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <p className="text-sm text-content-secondary">
@@ -3554,6 +3742,7 @@ function PaymentsTab({
                     download={(locale) => downloadPaymentPdf(p.id, locale)}
                     locales={PURCHASING_DOCUMENT_LOCALES}
                     testId={`payment-pdf-${p.id}`}
+                    onCustomize={paymentLayout.open({ recordId: p.id, projectId: projectId || null })}
                   />
                 </td>
               </tr>

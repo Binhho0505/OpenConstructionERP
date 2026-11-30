@@ -319,10 +319,56 @@ def _zero_tax_fallback_label(country_code: str, labels: dict[str, str] | None = 
         labels: The document's labels from :func:`_get_pdf_labels`; English
             when omitted.
     """
+    return f"{_levy_name(country_code, labels)} 0%:"
+
+
+def _levy_name(country_code: str, labels: dict[str, str] | None = None) -> str:
+    """The country's consumption levy by name, or the document language's word for VAT."""
     cc = (country_code or "").upper()
     lb = labels or _PDF_LABELS["en"]
-    label = _TAX_LABEL_BY_COUNTRY.get(cc) or lb.get("tax_vat") or "VAT"
-    return f"{label} 0%:"
+    return _TAX_LABEL_BY_COUNTRY.get(cc) or lb.get("tax_vat") or "VAT"
+
+
+def tax_included_in_prices(boq_data: Any) -> bool:
+    """True when the bill declares its unit prices already contain the consumption tax."""
+    meta = getattr(boq_data, "metadata", None)
+    if not isinstance(meta, dict):
+        meta = getattr(boq_data, "metadata_", None)
+    return isinstance(meta, dict) and meta.get("tax_included_in_prices") is True
+
+
+def _tax_rows(
+    boq_data: Any,
+    tax_lines: list[Any],
+    currency: str,
+    country_code: str,
+    labels: dict[str, str],
+) -> list[tuple[str, Decimal | None]]:
+    """The tax rows of the cost summary as ``(label, amount)``, amount ``None`` for no figure.
+
+    One row per active tax markup. A bill with none prints a zero row, so an
+    untaxed bill is visibly untaxed, unless it declares the tax is already in
+    its prices: then one "<levy> included in prices" row with no amount.
+    """
+    rows: list[tuple[str, Decimal | None]] = [
+        (f"{_tax_label(m, currency, country_code)}:", Decimal(str(m.amount))) for m in tax_lines
+    ]
+    if rows:
+        return rows
+    if tax_included_in_prices(boq_data):
+        levy = _levy_name(country_code, labels)
+        return [(labels["tax_included_in_prices"].format(tax=levy), None)]
+    return [(_zero_tax_fallback_label(country_code, labels), Decimal("0"))]
+
+
+def _has_cost_markups(boq_data: Any) -> bool:
+    """True when the bill carries an active markup that is not a tax.
+
+    Without one the direct cost IS the net total, so a "Direct cost" row and a
+    zero "Markups" row only repeat it, and on a sell-price-only client bill they
+    misname the client's prices as cost.
+    """
+    return any(m.is_active and getattr(m, "category", "") != "tax" for m in (getattr(boq_data, "markups", None) or []))
 
 
 def _tax_split(boq_data: Any) -> tuple[list[Any], Decimal, Decimal, Decimal]:
@@ -943,18 +989,18 @@ def _build_cover_page(
     def _fc(value: Any) -> str:
         return _fmt_currency(value, currency, country=country_code)
 
-    summary_rows: list[tuple[str, str, bool]] = [
-        (lb["direct_cost"], _fc(direct_cost), False),
-        (lb["markups"], _fc(markup_total), False),
-        (lb["net_total"], _fc(subtotal_ex_tax), False),
-    ]
+    summary_rows: list[tuple[str, str, bool]] = []
+    if _has_cost_markups(boq_data):
+        summary_rows += [
+            (lb["direct_cost"], _fc(direct_cost), False),
+            (lb["markups"], _fc(markup_total), False),
+        ]
+    summary_rows.append((lb["net_total"], _fc(subtotal_ex_tax), False))
     # One row per tax line, named and rated as the bill carries it. A stack with
     # no tax at all still prints a zero row, so the summary keeps its shape and
     # an untaxed bill is visibly untaxed rather than silently missing a row.
-    tax_rows = [(f"{_tax_label(m, currency, country_code)}:", Decimal(str(m.amount))) for m in tax_lines]
-    if not tax_rows:
-        tax_rows = [(_zero_tax_fallback_label(country_code, lb), Decimal("0"))]
-    summary_rows.extend((label, _fc(amount), False) for label, amount in tax_rows)
+    tax_rows = _tax_rows(boq_data, tax_lines, currency, country_code, lb)
+    summary_rows.extend((label, "" if amount is None else _fc(amount), False) for label, amount in tax_rows)
     summary_rows.append((f"{lb['gross_total']}:", _fc(gross_total), True))
 
     summary_table_data = []
@@ -1009,6 +1055,9 @@ def _build_cover_page(
     )
 
     return elements
+
+
+_TOTAL_ROW_KINDS = frozenset({"subtotal", "total_line", "markup", "grand_total", "vat"})
 
 
 def _build_boq_table(
@@ -1232,19 +1281,20 @@ def _build_boq_table(
     row_styles.append((row_idx, "spacer"))
     row_idx += 1
 
-    # Direct cost
-    table_data.append(
-        [
-            "",
-            "",
-            _safe_para(f"{lb['direct_cost']}", styles["cell_bold_right"], bold=True),
-            "",
-            "",
-            Paragraph(f"<b>{_fc(boq_data.direct_cost)}</b>", styles["cell_bold_right"]),
-        ]
-    )
-    row_styles.append((row_idx, "total_line"))
-    row_idx += 1
+    # Direct cost, only when markups follow it; otherwise the net total says it.
+    if _has_cost_markups(boq_data):
+        table_data.append(
+            [
+                "",
+                "",
+                _safe_para(f"{lb['direct_cost']}", styles["cell_bold_right"], bold=True),
+                "",
+                "",
+                Paragraph(f"<b>{_fc(boq_data.direct_cost)}</b>", styles["cell_bold_right"]),
+            ]
+        )
+        row_styles.append((row_idx, "total_line"))
+        row_idx += 1
 
     # Markup lines. Tax is not one of them here: it is printed below the pre-tax
     # subtotal, which is where the reader of a bill looks for it, and printing it
@@ -1284,9 +1334,7 @@ def _build_boq_table(
     row_styles.append((row_idx, "grand_total"))
     row_idx += 1
 
-    tax_rows = [(f"{_tax_label(m, currency, country_code)}:", Decimal(str(m.amount))) for m in tax_lines]
-    if not tax_rows:
-        tax_rows = [(_zero_tax_fallback_label(country_code, lb), Decimal("0"))]
+    tax_rows = _tax_rows(boq_data, tax_lines, currency, country_code, lb)
     for tax_label, tax_line_amount in tax_rows:
         table_data.append(
             [
@@ -1295,7 +1343,7 @@ def _build_boq_table(
                 _safe_para(tax_label, styles["cell_right"]),
                 "",
                 "",
-                Paragraph(_fc(tax_line_amount), styles["cell_right"]),
+                Paragraph("" if tax_line_amount is None else _fc(tax_line_amount), styles["cell_right"]),
             ]
         )
         row_styles.append((row_idx, "vat"))
@@ -1315,9 +1363,16 @@ def _build_boq_table(
     row_idx += 1
 
     # Build the table
-    table = Table(
-        table_data, colWidths=drop_columns(table_data, list(table_widths), hidden_columns or []), repeatRows=1
-    )
+    widths = drop_columns(table_data, list(table_widths), hidden_columns or [])
+    # A total's caption sits in the narrow unit cell and broke mid-word ("Subto tal");
+    # it moves to the description cell, which then spans up to the rate column.
+    caption_span = len(widths) - 2
+    if caption_span > 1:
+        for ri, row_type in row_styles:
+            row = table_data[ri]
+            if row_type in _TOTAL_ROW_KINDS and row[1] == "" and row[2] != "":
+                row[1], row[2] = row[2], ""
+    table = Table(table_data, colWidths=widths, repeatRows=1)
 
     # Base table style
     style_commands: list[Any] = [
@@ -1339,6 +1394,8 @@ def _build_boq_table(
 
     # Per-row styling
     for ri, row_type in row_styles:
+        if row_type in _TOTAL_ROW_KINDS and caption_span > 1:
+            style_commands.append(("SPAN", (1, ri), (caption_span, ri)))
         if row_type == "section":
             style_commands.append(("BACKGROUND", (0, ri), (-1, ri), colors.HexColor("#e8e8ee")))
             style_commands.append(("LINEBELOW", (0, ri), (-1, ri), 0.5, colors.HexColor("#cccccc")))
@@ -1574,12 +1631,13 @@ def _cost_totals_table(
         return _fmt_currency(value, currency, country=country_code)
 
     cost_rows: list[list[Any]] = []
-    cost_rows.append(
-        [
-            _safe_para(f"{lb['direct_cost']}", styles["cell_bold_right"], bold=True),
-            Paragraph(f"<b>{_fc(boq_data.direct_cost)}</b>", styles["cell_bold_right"]),
-        ]
-    )
+    if _has_cost_markups(boq_data):
+        cost_rows.append(
+            [
+                _safe_para(f"{lb['direct_cost']}", styles["cell_bold_right"], bold=True),
+                Paragraph(f"<b>{_fc(boq_data.direct_cost)}</b>", styles["cell_bold_right"]),
+            ]
+        )
 
     # Tax is excluded here and printed under the pre-tax subtotal instead, so
     # its money is stated once. See :func:`_tax_split`.
@@ -1604,14 +1662,12 @@ def _cost_totals_table(
         ]
     )
 
-    tax_rows = [(f"{_tax_label(m, currency, country_code)}:", Decimal(str(m.amount))) for m in tax_lines]
-    if not tax_rows:
-        tax_rows = [(_zero_tax_fallback_label(country_code, lb), Decimal("0"))]
+    tax_rows = _tax_rows(boq_data, tax_lines, currency, country_code, lb)
     for tax_label, tax_line_amount in tax_rows:
         cost_rows.append(
             [
                 _safe_para(tax_label, styles["cell_right"]),
-                Paragraph(_fc(tax_line_amount), styles["cell_right"]),
+                Paragraph("" if tax_line_amount is None else _fc(tax_line_amount), styles["cell_right"]),
             ]
         )
     cost_rows.append(

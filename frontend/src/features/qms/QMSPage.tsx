@@ -22,9 +22,9 @@ import {
   Lock,
   Unlock,
   ShieldAlert,
-  Download,
   Network,
   ArrowRight,
+  Upload,
 } from 'lucide-react';
 import {
   Button,
@@ -52,6 +52,7 @@ import { getAuthToken, getErrorMessage, triggerDownload } from '@/shared/lib/api
 import { fetchProjectList } from '@/shared/lib/projectList';
 import { useToastStore } from '@/stores/useToastStore';
 import { useActiveProjectId } from '@/shared/hooks/useActiveProjectId';
+import { ProjectPeopleSelect } from '@/shared/ui/ProjectPeopleSelect';
 import {
   listITPPlans,
   listInspections,
@@ -1572,13 +1573,12 @@ function NCRDrawer({
                   rows={2}
                   className="oe-textarea"
                 />
-                <input
+                {/* The action stores a user id; a typed name was rejected by the server. */}
+                <ProjectPeopleSelect
+                  projectId={ncr?.project_id ?? ''}
                   value={responsible}
-                  onChange={(e) => setResponsible(e.target.value)}
-                  placeholder={t('qms.responsible_user', {
-                    defaultValue: 'Responsible (name or user ID - optional)',
-                  })}
-                  className={inputCls}
+                  onChange={(userId) => setResponsible(userId)}
+                  placeholder={t('qms.responsible_pick', { defaultValue: 'Responsible (optional)' })}
                 />
                 <Button
                   variant="primary"
@@ -1735,7 +1735,7 @@ function ITPPlanDrawer({
               disabled={exportingCsv}
               className="flex items-center gap-1 rounded border border-border-light px-2 py-1 text-2xs font-medium text-content-primary hover:bg-surface-tertiary disabled:opacity-50"
             >
-              {exportingCsv ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+              {exportingCsv ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
               {t('qms.export_compliance_csv', {
                 defaultValue: 'Export compliance (CSV)',
               })}

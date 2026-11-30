@@ -19,6 +19,7 @@
 
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useRoleGate } from '@/shared/lib/useRoleGate';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
@@ -50,6 +51,7 @@ import {
 } from '../api';
 import { SectionToolbar, StatusBadge, ElementLinks, inputCls, labelCls, textareaCls } from './shared';
 import { useSingleFlight } from '@/shared/hooks/useSingleFlight';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 // EN 10204 inspection-document grades plus the EU CPR / UKCA markings and a
 // generic certificate of conformity. Mirrors CERT_TYPE_PATTERN in the schema.
@@ -95,6 +97,7 @@ interface SectionProps {
 
 export function MaterialsLabsSection({ projectId }: SectionProps) {
   const { t } = useTranslation();
+  const write = useRoleGate('editor');
   const qc = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
 
@@ -250,6 +253,7 @@ export function MaterialsLabsSection({ projectId }: SectionProps) {
             variant="primary"
             size="sm"
             icon={<Plus className="h-4 w-4" />}
+            disabledReason={write.reason}
             onClick={() => setShowCreateMaterial(true)}
           >
             {t('construction_control.material.new', { defaultValue: 'New material' })}
@@ -403,6 +407,7 @@ export function MaterialsLabsSection({ projectId }: SectionProps) {
                               <Button
                                 variant="secondary"
                                 size="sm"
+                                disabledReason={write.reason}
                                 onClick={() => setReviewTarget(m)}
                               >
                                 {t('construction_control.material.review', {
@@ -432,6 +437,7 @@ export function MaterialsLabsSection({ projectId }: SectionProps) {
             variant="primary"
             size="sm"
             icon={<Plus className="h-4 w-4" />}
+            disabledReason={write.reason}
             onClick={() => setShowCreateTest(true)}
           >
             {t('construction_control.test.new', { defaultValue: 'New test result' })}
@@ -589,6 +595,7 @@ export function MaterialsLabsSection({ projectId }: SectionProps) {
                               <Button
                                 variant="secondary"
                                 size="sm"
+                                disabledReason={write.reason}
                                 onClick={() => setRecordTarget(x)}
                               >
                                 {t('construction_control.test.record', {
@@ -1543,8 +1550,9 @@ function ModalShell({
   children: React.ReactNode;
 }) {
   const { t } = useTranslation();
+  const dismiss = useDismiss({ onClose });
   return (
-    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div {...dismiss} className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
       <div
         role="dialog"
         aria-modal="true"

@@ -51,6 +51,7 @@ import {
   MessagesSquare,
   MapPin,
   DraftingCompass,
+  Download,
 } from 'lucide-react';
 import {
   Button, Card, CardHeader, CardContent, Badge, Skeleton, EmptyState, Breadcrumb,
@@ -98,6 +99,7 @@ import { usePartnerPack } from '@/shared/hooks/usePartnerPack';
 import { isFrameworkPackActive } from '@/app/layout/packMenu';
 import { fmtList, fmtPercent, fmtFixed, formatDateValue } from '@/shared/lib/formatters';
 import { formatCurrency as formatMoney, toNum } from '@/shared/lib/money';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -401,6 +403,7 @@ const standardLabels: Record<string, string> = {
   birimfiyat: 'Birim Fiyat',
   nlsfb: 'NL/SfB',
   knr: 'KNR',
+  hksmm4: 'HKSMM4',
 };
 
 // ---------------------------------------------------------------------------
@@ -1185,8 +1188,9 @@ function ImportDialog({
     }
   }, [selectedFile, mutation]);
 
+  const dismiss = useDismiss({ onClose });
   return (
-    <div className="fixed inset-0 z-modal flex items-center justify-center">
+    <div {...dismiss} className="fixed inset-0 z-modal flex items-center justify-center">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/70 backdrop-blur-lg animate-fade-in"
@@ -1408,7 +1412,7 @@ function ImportDialog({
               </Button>
               <Button
                 variant="primary"
-                icon={<Upload size={16} />}
+                icon={<Download size={16} />}
                 onClick={handleImport}
                 disabled={!selectedFile}
                 loading={mutation.isPending}
@@ -1820,7 +1824,7 @@ export function ProjectDetailPage() {
 
   const { data: tenderPackages, isLoading: tenderingLoading } = useQuery({
     queryKey: ['tenderPackages', projectId],
-    queryFn: () => apiGet<TenderPackage[]>(`/v1/tendering/packages/?project_id=${projectId}`),
+    queryFn: () => apiGet<TenderPackage[]>(`/v1/bid-management/tenders/main-contract/packages/?project_id=${projectId}`),
     enabled: !!projectId && activeTab === 'tendering',
   });
 
@@ -1844,6 +1848,29 @@ export function ProjectDetailPage() {
           ))}
         </div>
         <Skeleton height={200} className="w-full" />
+      </div>
+    );
+  }
+
+  // A member of one company opening another company's project.
+  const isCompanyForbidden =
+    projectQueryError instanceof ApiError &&
+    projectQueryError.status === 403 &&
+    (projectQueryError.body as { detail?: { code?: string } } | null)?.detail?.code === 'legal_entities.forbidden';
+  if (!project && isCompanyForbidden) {
+    return (
+      <div className="w-full">
+        <EmptyState
+          title={t('legal_entities.forbidden_title', { defaultValue: 'No access to this project' })}
+          description={t('legal_entities.forbidden', {
+            defaultValue: 'This project belongs to a company you are not a member of.',
+          })}
+          action={
+            <Button variant="primary" onClick={() => navigate('/projects')}>
+              {t('projects.browse_projects', { defaultValue: 'Browse projects' })}
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -3313,7 +3340,7 @@ export function ProjectDetailPage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          icon={<Upload size={14} />}
+                          icon={<Download size={14} />}
                           title={t('boq.import_tooltip', { defaultValue: 'Import GAEB, Excel, or CSV into this BOQ' })}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -3470,7 +3497,7 @@ export function ProjectDetailPage() {
                 size="sm"
                 icon={<ExternalLink size={14} />}
                 iconPosition="right"
-                onClick={() => navigate('/tendering')}
+                onClick={() => navigate('/tenders')}
               >
                 {t('projects.open_tendering', { defaultValue: 'Open Tendering' })}
               </Button>
@@ -3493,7 +3520,7 @@ export function ProjectDetailPage() {
                     variant="primary"
                     size="md"
                     icon={<Plus size={16} />}
-                    onClick={() => navigate('/tendering')}
+                    onClick={() => navigate('/tenders')}
                   >
                     {t('tendering.new_package', { defaultValue: 'New Tender Package' })}
                   </Button>

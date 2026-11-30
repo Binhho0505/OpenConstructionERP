@@ -21,6 +21,7 @@ import type {
   IsFullWidthRowParams,
   RowHeightParams,
   CellContextMenuEvent,
+  IRowNode,
 } from 'ag-grid-community';
 import 'ag-grid-community/styles/ag-grid.css';
 import 'ag-grid-community/styles/ag-theme-quartz.css';
@@ -33,6 +34,8 @@ import {
   ChevronDown,
   ChevronRight,
   BookmarkPlus,
+  ClipboardCheck,
+  RefreshCw,
   ExternalLink,
   Wrench,
   X,
@@ -54,6 +57,7 @@ import {
   Scale,
   Lock,
   LockOpen,
+  FileText,
 } from 'lucide-react';
 
 import {
@@ -61,10 +65,12 @@ import {
   type UpdatePositionData,
   type CostAutocompleteItem,
   type ResourceCodeMatch,
+  type QuantityLink,
   isSection,
   getPositionDepth,
   DEFAULT_MAX_NESTING_DEPTH,
 } from './api';
+import { warningsByPosition } from './grid/formula/ouvrage';
 import {
   acquireLock as acquireCollabLock,
   releaseLock as releaseCollabLock,
@@ -120,8 +126,14 @@ import {
 import type { ResourceQuantityBasis, UnitsSystem } from './boqHelpers';
 import { CURRENCY_GROUPS } from '@/features/projects/CreateProjectPage';
 import { useToastStore } from '@/stores/useToastStore';
-import { getGaebLongText, langtextBlockHeight } from './grid/longText';
-import { useBoqDescDensityStore, BOQ_DESC_ROW_HEIGHT } from '@/stores/useBoqDescDensityStore';
+import {
+  getGaebLongText,
+  positionRowHeight,
+  sectionRowHeight,
+  visibleTextLines,
+} from './grid/longText';
+import { LangtextEditor, type LangtextTexts } from './grid/LangtextEditor';
+import { useBoqDescDensityStore } from '@/stores/useBoqDescDensityStore';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
 import { useDisplayQuantity } from '@/shared/hooks/useDisplayQuantity';
 import { VariantPicker } from '@/features/costs/VariantPicker';
@@ -185,7 +197,7 @@ const BOQ_ROW_SELECTION = {
   selectAll: 'filtered',
   enableClickSelection: false,
   isRowSelectable: (node: { data?: Record<string, unknown> }) =>
-    !node.data?._isFooter && !node.data?._isResource && !node.data?._isAddResource && !node.data?._isLangtext,
+    !node.data?._isFooter && !node.data?._isResource && !node.data?._isAddResource,
 } as const;
 
 /**
@@ -361,27 +373,12 @@ interface CopilotRow {
   total: number;
 }
 
-/** GAEB Langtext block shown above the resources of an expanded position. */
-interface LangtextRow {
-  _isLangtext: true;
-  _parentPositionId: string;
-  _langtext: string;
-  id: string;
-  description: string;
-  ordinal: string;
-  unit: string;
-  quantity: number;
-  unit_rate: number;
-  total: number;
-}
-
 type GridRow =
   | (Position & Partial<SectionRow>)
   | (FooterRow & Record<string, unknown>)
   | (ResourceRow & Record<string, unknown>)
   | (AddResourceRow & Record<string, unknown>)
   | (VariantHeaderRow & Record<string, unknown>)
-  | (LangtextRow & Record<string, unknown>)
   | (CopilotRow & Record<string, unknown>);
 
 export interface ManualResource {
@@ -524,6 +521,8 @@ export interface BOQGridProps {
    * the project's own standard when a row carries more than one.
    */
   classificationStandard?: string;
+  /** Norm code and grade columns; set only when the project's country pack declares a norm base. */
+  normBase?: { classificationKey: string; gradeField: string } | null;
   /** Project whose market narrows the unit picker and remembers its extra units. */
   projectId?: string | null;
   /** Units system of the project's market; the tenant default when absent. */
@@ -606,6 +605,8 @@ export interface BOQGridProps {
   /** Open the project's BIM model to pick elements for a position that has no
    *  model links yet (needs `bimModelId`). Omitted on a locked bill. */
   onLinkFromModel?: (positionId: string) => void;
+  /** Issue #592: every quantity link of the bill with its health. */
+  quantityLinks?: QuantityLink[];
   /* AI features */
   onSuggestRate?: (positionId: string) => void;
   onClassify?: (positionId: string) => void;
@@ -616,6 +617,12 @@ export interface BOQGridProps {
   onApplyAnomalySuggestion?: (positionId: string, suggestedRate: number) => void;
   /** Save a BOQ position as a reusable assembly */
   onSaveAsAssembly?: (positionId: string) => void;
+  /** Save a position as a cost item, refresh its cost item, check its resource composition */
+  onSaveAsCostItem?: (positionId: string) => void;
+  onRefreshCostItem?: (positionId: string) => void;
+  onCheckComposition?: (positionId: string) => void;
+  /** Fill an existing position's resources and rate from one of the user's assemblies */
+  onInsertAssembly?: (positionId: string) => void;
   /**
    * Issue #292 - capture this position's quantity as a reusable named BOQ
    * variable. The quantity is metric-canonical (the same convention the
@@ -703,6 +710,9 @@ export interface BOQGridHandle {
    * repaint effect fires for a bulk change exactly as it does for one row.
    */
   setAllResourcesExpanded: (expanded: boolean) => void;
+  /** Open the Kurztext / Langtext editor on the focused row (Alt+L).
+   *  Returns false when no position or section row has focus. */
+  openTextEditorForFocused: () => boolean;
 }
 
 /* ── Component ─────────────────────────────────────────────────────── */
@@ -753,6 +763,7 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
   onShowProcurementTrace,
   onShowMeasurement,
   classificationStandard,
+  normBase,
   projectId,
   unitsSystem,
   onTraceLine,
@@ -773,12 +784,17 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
   onUnlinkPosition,
   onModelLink,
   onLinkFromModel,
+  quantityLinks,
   onSuggestRate,
   onClassify,
   // onCheckAnomalies is consumed by BOQToolbar, not directly by the grid
   anomalyMap,
   onApplyAnomalySuggestion,
   onSaveAsAssembly,
+  onSaveAsCostItem,
+  onRefreshCostItem,
+  onCheckComposition,
+  onInsertAssembly,
   customColumns,
   showResourceSplit,
   showResourceSplitPill,
@@ -1006,6 +1022,37 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
 
   /* ── Expanded resource positions ─────────────────────────────────── */
   const [expandedPositions, setExpandedPositions] = useState<Set<string>>(new Set());
+  const expandedPositionsRef = useRef(expandedPositions);
+  expandedPositionsRef.current = expandedPositions;
+
+  /* ── Langtext: per-section unfold and the text editor panel ───────── */
+  const [expandedSectionTexts, setExpandedSectionTexts] = useState<Set<string>>(new Set());
+  const expandedSectionTextsRef = useRef(expandedSectionTexts);
+  expandedSectionTextsRef.current = expandedSectionTexts;
+  const toggleSectionText = useCallback((sectionId: string) => {
+    setExpandedSectionTexts((prev) => {
+      const next = new Set(prev);
+      if (next.has(sectionId)) next.delete(sectionId);
+      else next.add(sectionId);
+      return next;
+    });
+  }, []);
+  const [textEditor, setTextEditor] = useState<{ id: string; focus: 'short' | 'long' } | null>(null);
+  const openTextEditor = useCallback((rowId: string, focus: 'short' | 'long' = 'long') => {
+    gridApiRef.current?.stopEditing(true);
+    setTextEditor({ id: rowId, focus });
+  }, []);
+  // Re-measure rows when a row or a section unfolds or folds its Langtext.
+  useEffect(() => {
+    const api = gridApiRef.current;
+    if (!api) return;
+    api.resetRowHeights();
+    const sectionNodes: IRowNode[] = [];
+    api.forEachNode((n) => {
+      if ((n.data as { _isSection?: boolean } | undefined)?._isSection) sectionNodes.push(n);
+    });
+    if (sectionNodes.length > 0) api.redrawRows({ rowNodes: sectionNodes });
+  }, [expandedPositions, expandedSectionTexts]);
 
   /** True while an invalid ordinal edit is being reverted in place, so the
    *  re-entrant cellValueChanged event is ignored (not persisted/undoable). */
@@ -1281,6 +1328,17 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
 
   /* ── Imperative handle for parent components ───────────────────── */
   useImperativeHandle(ref, () => ({
+    openTextEditorForFocused: () => {
+      const api = gridApiRef.current;
+      const cell = api?.getFocusedCell();
+      if (!api || !cell) return false;
+      const d = api.getDisplayedRowAtIndex(cell.rowIndex)?.data as Record<string, unknown> | undefined;
+      if (!d || typeof d.id !== 'string' || d._isFooter || d._isResource || d._isAddResource || d._isVariantHeader || d._isCopilot) {
+        return false;
+      }
+      openTextEditor(d.id, 'long');
+      return true;
+    },
     setAllResourcesExpanded: (expanded: boolean) => {
       // Mirrors toggleResources: an open editor left behind by a bulk
       // expansion keeps its cell in edit mode over rows that just moved.
@@ -1409,6 +1467,24 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
   }, [boqVariables]);
 
   /* ── Context for column formatters + section group + resources + actions */
+  // Issue #592: quantity links of the bill and their health, for the section
+  // chips and warning triangles (fetched by the editor page).
+  const gridBoqId = positions[0]?.boq_id;
+  const boqQuantityLinks = quantityLinks;
+  const quantityLinksByPosition = useMemo(() => {
+    const out = new Map<string, QuantityLink[]>();
+    for (const link of boqQuantityLinks ?? []) {
+      const list = out.get(link.position_id) ?? [];
+      list.push(link);
+      out.set(link.position_id, list);
+    }
+    return out;
+  }, [boqQuantityLinks]);
+  const quantityLinkWarnings = useMemo(
+    () => warningsByPosition(positions, boqQuantityLinks ?? []),
+    [positions, boqQuantityLinks],
+  );
+
   const gridContext = useMemo(
     () => ({
       currencySymbol,
@@ -1480,6 +1556,9 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
       onUpdatePosition: readOnly ? undefined : onUpdatePosition,
       onHighlightBIMElements,
       onLinkFromModel: readOnly ? undefined : onLinkFromModel,
+      boqId: gridBoqId,
+      quantityLinksByPosition,
+      quantityLinkWarnings,
       // Undefined, not a no-op, when there is nothing to call: the section
       // renderer draws its delete control only when this is set.
       onDeleteSection: canDelete && !readOnly ? onDeleteSection : undefined,
@@ -1508,6 +1587,9 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
       boqVariablesMap,
       customColumns,
       descDensity,
+      onOpenTextEditor: openTextEditor,
+      expandedSectionTexts,
+      onToggleSectionText: toggleSectionText,
       // Issue #285: imperial-units display seam consumed by the Qty / Unit /
       // Unit-rate renderers and the inline resource / variant editors.
       displayQuantity,
@@ -1521,7 +1603,7 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
       projectId: projectId ?? null,
       unitsSystem,
     }) as FullGridContext,
-    [descDensity, currencySymbol, currencyCode, fxRates, onUpsertProjectFxRate, displayCurrency, onOpenFxRateSettings, locale, fmt, t, collapsedSections, onToggleSection, onAddPosition, onAddSubSection,
+    [descDensity, openTextEditor, expandedSectionTexts, toggleSectionText, currencySymbol, currencyCode, fxRates, onUpsertProjectFxRate, displayCurrency, onOpenFxRateSettings, locale, fmt, t, collapsedSections, onToggleSection, onAddPosition, onAddSubSection,
      expandedPositions, toggleResources, onRemoveResource, onUpdateResource, onUpdateResourceFields, onSetResourceBasis,
      onSaveResourceToCatalog, onSaveVariantHeaderToCatalog, onOpenCostDbForPosition, onOpenCatalogForPosition, onRepickResourceVariant,
      openVariantPickerSignal, openVariantPickerFor, clearOpenVariantPicker, openPositionVariantPicker, onUpdateVariantHeader,
@@ -1529,7 +1611,8 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
      onDuplicatePosition, showContextMenu, anomalyMap, onApplyAnomalySuggestion, bimModelId,
      onUpdatePosition, onHighlightBIMElements, onLinkFromModel, onDeleteSection, onReorderSections, onFormulaApplied,
      positions, boqVariablesMap, customColumns, showResourceSplit, showResourceSplitPill, showCostAllocation, costAllocations, onOpenCostAllocation, drawingRefs, onOpenDrawingRef, onCompareDrawingRef, onOpenDrawingRefs, renderInlineCopilot, displayQuantity,
-     sectionTotalBasis, variationTraces, variationUntracedBadge, readOnly, canDelete, addToast, projectId, unitsSystem],
+     sectionTotalBasis, variationTraces, variationUntracedBadge, readOnly, canDelete, addToast, projectId, unitsSystem,
+     gridBoqId, quantityLinksByPosition, quantityLinkWarnings],
   );
 
   /* ── Column defs (standard + custom) ─────────────────────────────── */
@@ -1554,7 +1637,7 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
   const customColumnPositions = customColumns && customColumns.length > 0 ? positions : NO_POSITIONS;
   const columnPrefs = boqColumnPref.use();
   const columnDefs = useMemo(() => {
-    const defs = getColumnDefs({ currencySymbol, currencyCode, locale, fmt, t: tRef.current, displayCurrency: displayCurrency ?? null, showResourceSplit, showCostAllocation, showDrawingRefs, displayQuantity, maxOrdinalChars });
+    const defs = getColumnDefs({ currencySymbol, currencyCode, locale, fmt, t: tRef.current, displayCurrency: displayCurrency ?? null, showResourceSplit, showCostAllocation, showDrawingRefs, displayQuantity, maxOrdinalChars, normBase: normBase ?? null });
     // Override ordinal column with custom renderer
     const ordinalCol = defs.find((c) => c.field === 'ordinal');
     if (ordinalCol) {
@@ -1595,7 +1678,7 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
     // A locked bill: no column opens an editor and no row drags.
     if (readOnly) return placed.map((c) => ({ ...c, editable: false, rowDrag: false }));
     return placed;
-  }, [columnPrefs, currencySymbol, currencyCode, locale, fmt, i18n.language, customColumns, customColumnPositions, boqVariablesMap, displayCurrency, showResourceSplit, showCostAllocation, showDrawingRefs, displayQuantity, maxOrdinalChars, readOnly]);
+  }, [columnPrefs, currencySymbol, currencyCode, locale, fmt, i18n.language, customColumns, customColumnPositions, boqVariablesMap, displayCurrency, showResourceSplit, showCostAllocation, showDrawingRefs, displayQuantity, maxOrdinalChars, readOnly, normBase]);
 
   /* ── Calculated-column refresh on positions change ──────────────────
    * AG Grid re-runs `valueGetter` on every refresh; for cross-position
@@ -1744,22 +1827,6 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
 
     const meta = (pos.metadata ?? {}) as Record<string, unknown>;
 
-    const longText = getGaebLongText(meta);
-    if (longText) {
-      const ltRow: LangtextRow = {
-        _isLangtext: true,
-        _parentPositionId: pos.id,
-        _langtext: longText,
-        id: `${pos.id}_langtext`,
-        description: '',
-        ordinal: '',
-        unit: '',
-        quantity: 0,
-        unit_rate: 0,
-        total: 0,
-      };
-      rows.push(ltRow as GridRow);
-    }
 
     // Synthetic variant-header row — only for positions that carry
     // ``cost_item_variants`` at position level (legacy CWICR position-mode).
@@ -2145,6 +2212,17 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
     };
 
     for (const root of sortSiblings(childrenOf.get(null) ?? [])) emit(root, 0);
+    // Issue #593: a linked occurrence's badge counts the other lines of its group.
+    const peerSizes = new Map<string, number>();
+    for (const p of positions) {
+      if (p.link_role === 'peer' && p.link_group_id) peerSizes.set(p.link_group_id, (peerSizes.get(p.link_group_id) ?? 0) + 1);
+    }
+    if (peerSizes.size > 0) {
+      for (const r of rows) {
+        const row = r as GridRow & Partial<Position>;
+        if (row.link_role === 'peer' && row.link_group_id) row.linked_instance_count = (peerSizes.get(row.link_group_id) ?? 1) - 1;
+      }
+    }
     return rows;
   }, [positions, collapsedSections, insertResourceRows, currencyCode, fxRates, aiCopilotPositionId]);
 
@@ -2248,11 +2326,11 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
     if (params.data?._isFooter) {
       classes.push('bg-surface-tertiary/50', 'border-t', 'border-border');
     }
-    if (params.data?._isResource || params.data?._isAddResource || params.data?._isVariantHeader || params.data?._isLangtext) {
+    if (params.data?._isResource || params.data?._isAddResource || params.data?._isVariantHeader) {
       classes.push('oe-resource-row');
     }
     // Add 'group' to regular position rows so hover actions (save/delete) appear on hover
-    if (!params.data?._isSection && !params.data?._isFooter && !params.data?._isResource && !params.data?._isAddResource && !params.data?._isVariantHeader && !params.data?._isLangtext) {
+    if (!params.data?._isSection && !params.data?._isFooter && !params.data?._isResource && !params.data?._isAddResource && !params.data?._isVariantHeader) {
       classes.push('group');
 
       // Highlight unpriced positions (unit_rate is 0/empty) so the user can
@@ -2297,23 +2375,47 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
   const isFullWidthRow = useCallback(
     (params: IsFullWidthRowParams) => {
       const d = params.rowNode.data;
-      return !!d?._isSection || !!d?._isResource || !!d?._isAddResource || !!d?._isVariantHeader || !!d?._isLangtext || !!d?._isCopilot;
+      return !!d?._isSection || !!d?._isResource || !!d?._isAddResource || !!d?._isVariantHeader || !!d?._isCopilot;
     },
     [],
   );
 
   const getRowHeight = useCallback((params: RowHeightParams) => {
-    if (params.data?._isSection) return 38;
+    // Text rows grow with the Langtext mode; the width the text wraps in is the
+    // description column less its padding and the edit pencil.
+    const descWidth = (gridApiRef.current?.getColumn('description')?.getActualWidth() ?? 480) - 44;
+    if (params.data?._isSection) {
+      const longText = getGaebLongText(params.data.metadata);
+      if (!longText) return sectionRowHeight(0);
+      const { longLines } = visibleTextLines({
+        shortText: '',
+        longText,
+        mode: descDensityRef.current,
+        expanded: expandedSectionTextsRef.current.has(params.data.id as string),
+        // A section's Langtext spans the full row, not just the description column.
+        widthPx: Math.max(descWidth, (gridWrapperRef.current?.clientWidth ?? 1200) - 160),
+      });
+      return sectionRowHeight(longLines);
+    }
     if (params.data?._isResource) return 28;
     if (params.data?._isAddResource) return 30;
     if (params.data?._isVariantHeader) return 36;
-    if (params.data?._isLangtext) return langtextBlockHeight(params.data._langtext as string);
     if (params.data?._isCopilot) return BOQ_COPILOT_ROW_HEIGHT;
     const compact = tightRowsRef.current;
     if (params.data?._isFooter) return densityRowHeight(32, compact);
-    // Position rows grow with the description-density preference so a long
-    // Langtext is readable inline; compact keeps the historical 32px row.
-    return densityRowHeight(BOQ_DESC_ROW_HEIGHT[descDensityRef.current] ?? 32, compact);
+    // Position rows grow with the Langtext mode (and when unfolded by their
+    // chevron); with the mode off a row keeps the historical 32px.
+    const base = densityRowHeight(32, compact);
+    if (!params.data || params.data._isResource || params.data._isAddResource) return base;
+    const depth = typeof params.data._depth === 'number' ? params.data._depth : 0;
+    const lines = visibleTextLines({
+      shortText: String(params.data.description ?? ''),
+      longText: getGaebLongText(params.data.metadata),
+      mode: descDensityRef.current,
+      expanded: expandedPositionsRef.current.has(params.data.id as string),
+      widthPx: descWidth - (depth > 1 ? (depth - 1) * 18 : 0),
+    });
+    return positionRowHeight(base, lines);
   }, []);
 
   /* ── Editing started: acquire the collaboration row lock ─────── */
@@ -2523,10 +2625,14 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
 
       // Skip footer rows entirely
       if (movedData._isFooter || overData._isFooter) return;
+      // Resource and helper rows are not positions; they move with their parent.
+      if (movedData._isResource || movedData._isAddResource || movedData._isVariantHeader || movedData._isCopilot) return;
 
       // Section-to-section reorder
-      if (movedData._isSection && overData._isSection && onReorderSections) {
-        onReorderSections(movedData.id, overData.id);
+      // A section may be dropped on any row of the bill; the editor resolves the
+      // sibling it means, so a drop on a line inside another section is not lost.
+      if (movedData._isSection && onReorderSections) {
+        if (overData.id && !overData._isResource) onReorderSections(movedData.id, overData.id);
         return;
       }
 
@@ -2549,10 +2655,22 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
           onUpdatePosition(movedData.id, { parent_id: newParentId }, { parent_id: movedData.parent_id });
         }
 
-        // Collect the current row order from the grid (excluding footer and section rows)
+        // Collect the current row order from the grid: real positions only, never the
+        // synthetic resource, add-resource, variant or copilot rows rendered under them.
         const reorderedIds: string[] = [];
         api.forEachNode((node) => {
-          if (node.data && !node.data._isFooter && !node.data._isSection && node.data.id) {
+          const d = node.data;
+          if (
+            d &&
+            d.id &&
+            !d._isFooter &&
+            !d._isSection &&
+            !d._isResource &&
+            !d._isAddResource &&
+            !d._isVariantHeader &&
+            !d._isCopilot &&
+            !d._isLangtext
+          ) {
             reorderedIds.push(node.data.id);
           }
         });
@@ -2567,7 +2685,12 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
 
   /* ── Column resize → persist widths to localStorage ──────────── */
   const handleColumnResized = useCallback((event: ColumnResizedEvent) => {
-    if (!event.finished || !event.column) return;
+    if (!event.finished) return;
+    // A wider or narrower description column wraps the texts to other heights.
+    if (descDensityRef.current !== 'compact' || expandedPositionsRef.current.size > 0 || expandedSectionTextsRef.current.size > 0) {
+      event.api.resetRowHeights();
+    }
+    if (!event.column) return;
     const colId = event.column.getColId();
     const width = event.column.getActualWidth();
     const existing = loadColumnWidths();
@@ -3284,8 +3407,7 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
               !data._isFooter &&
               !data._isResource &&
               !data._isAddResource &&
-              !data._isVariantHeader &&
-              !data._isLangtext
+              !data._isVariantHeader
             ) {
               onActiveRowChange?.(data.id as string);
             } else {
@@ -3321,8 +3443,7 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
               !d._isFooter &&
               !d._isResource &&
               !d._isAddResource &&
-              !d._isVariantHeader &&
-              !d._isLangtext
+              !d._isVariantHeader
             ) {
               onActiveRowChange(d.id as string);
             }
@@ -3399,6 +3520,10 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
               const cmtCount = countComments(meta);
               const costItemId = meta?.cost_item_id as string | undefined;
               return <>
+                <CtxItem icon={<FileText size={14}/>}
+                  label={t('boq.edit_texts', { defaultValue: 'Edit short and long text' })}
+                  onClick={() => { openTextEditor(d.id as string, 'long'); closeContextMenu(); }}
+                />
                 {/* Resources section */}
                 {hasResources && (
                   <CtxItem icon={isExpanded ? <ChevronDown size={14}/> : <ChevronRight size={14}/>}
@@ -3510,7 +3635,7 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
                   const capped = childWouldExceedCap(d.id as string);
                   return (
                     <CtxItem icon={<Plus size={14}/>}
-                      label={t('boq.add_child_position', { defaultValue: 'Add Child Partida' })}
+                      label={t('boq.add_child_position', { defaultValue: 'Add sub-item' })}
                       disabled={capped}
                       title={capped ? depthCapTooltip : undefined}
                       onClick={() => { onAddChildPosition(d.id as string); closeContextMenu(); }}
@@ -3531,7 +3656,7 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
                     onClick={() => { onReuseCode(d.parent_id as string | undefined); closeContextMenu(); }}
                   />
                 )}
-                {(d.link_role === 'master' || d.link_role === 'instance') && (
+                {(d.link_role === 'master' || d.link_role === 'instance' || d.link_role === 'peer') && (
                   <>
                     {onShowLinks && (
                       <CtxItem icon={<Link2 size={14}/>}
@@ -3541,7 +3666,9 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
                     )}
                     {onUnlinkPosition && !readOnly && (
                       <CtxItem icon={<Link2Off size={14}/>}
-                        label={t('boq.unlink_this', { defaultValue: 'Unlink this position' })}
+                        label={d.link_role === 'peer'
+                          ? t('boq.unlink_peer', { defaultValue: 'Detach from the linked occurrences' })
+                          : t('boq.unlink_this', { defaultValue: 'Unlink this position' })}
                         onClick={() => { onUnlinkPosition(d.id as string); closeContextMenu(); }}
                       />
                     )}
@@ -3551,7 +3678,7 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
                 <CtxItem icon={<MessageSquare size={14}/>}
                   label={cmtCount > 0
                     ? t('boq.view_comments', { defaultValue: 'Comments ({{count}})', count: cmtCount })
-                    : t('boq.add_comment', { defaultValue: 'Add Comment' })
+                    : t('boq.add_comment', { defaultValue: 'Add comment' })
                   }
                   onClick={() => { gridContext.onAddComment(d.id as string); closeContextMenu(); }}
                 />
@@ -3560,6 +3687,32 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
                   label={t('boq.save_to_database', { defaultValue: 'Save to Catalog' })}
                   onClick={() => { onSaveToDatabase(d.id as string); closeContextMenu(); }}
                 />
+                {onInsertAssembly && (
+                  <CtxItem icon={<Layers size={14}/>}
+                    label={t('boq.insert_assembly.menu', { defaultValue: 'Insert assembly…' })}
+                    disabled={readOnly}
+                    title={readOnly ? t('boq.insert_assembly.read_only', { defaultValue: 'Positions here are read-only, so an assembly cannot be inserted.' }) : undefined}
+                    onClick={() => { onInsertAssembly(d.id as string); closeContextMenu(); }}
+                  />
+                )}
+                {onSaveAsCostItem && !readOnly && (
+                  <CtxItem icon={<BookmarkPlus size={14}/>}
+                    label={t('boq.position_cost.save', { defaultValue: 'Save as cost item' })}
+                    onClick={() => { onSaveAsCostItem(d.id as string); closeContextMenu(); }}
+                  />
+                )}
+                {onRefreshCostItem && !readOnly && (
+                  <CtxItem icon={<RefreshCw size={14}/>}
+                    label={t('boq.position_cost.refresh', { defaultValue: 'Refresh cost item' })}
+                    onClick={() => { onRefreshCostItem(d.id as string); closeContextMenu(); }}
+                  />
+                )}
+                {onCheckComposition && (
+                  <CtxItem icon={<ClipboardCheck size={14}/>}
+                    label={t('boq.position_cost.check', { defaultValue: 'Check composition' })}
+                    onClick={() => { onCheckComposition(d.id as string); closeContextMenu(); }}
+                  />
+                )}
                 {onSaveAsAssembly && (
                   <CtxItem icon={<Layers size={14}/>}
                     label={t('boq.save_as_assembly', { defaultValue: 'Save as Assembly' })}
@@ -3698,6 +3851,10 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
               const isCollapsed = collapsedSections.has(d.id as string);
               const sectionCapped = childWouldExceedCap(d.id as string);
               return <>
+                <CtxItem icon={<FileText size={14}/>}
+                  label={t('boq.edit_section_texts', { defaultValue: 'Edit title and Langtext' })}
+                  onClick={() => { openTextEditor(d.id as string, 'long'); closeContextMenu(); }}
+                />
                 {!readOnly && <>
                 <CtxItem icon={<Plus size={14}/>}
                   label={t('boq.add_position', { defaultValue: 'Add Position' })}
@@ -4010,6 +4167,57 @@ const BOQGrid = forwardRef<BOQGridHandle, BOQGridProps>(function BOQGrid({
         </div>,
         document.body,
       )}
+
+      {/* ── Kurztext / Langtext editor ──────────────────────────────── */}
+      {(() => {
+        const row = textEditor ? positions.find((p) => p.id === textEditor.id) : undefined;
+        const order: string[] = [];
+        if (row) {
+          gridApiRef.current?.forEachNodeAfterFilterAndSort((n) => {
+            const d = n.data as Record<string, unknown> | undefined;
+            if (d && typeof d.id === 'string' && !d._isFooter && !d._isResource && !d._isAddResource && !d._isVariantHeader && !d._isCopilot) {
+              order.push(d.id);
+            }
+          });
+        }
+        const idx = row ? order.indexOf(row.id) : -1;
+        return (
+          <LangtextEditor
+            row={row ? {
+              id: row.id,
+              ordinal: row.ordinal ?? '',
+              description: row.description ?? '',
+              metadata: row.metadata as Record<string, unknown> | undefined,
+              isSection: isSection(row),
+            } : null}
+            focus={textEditor?.focus ?? 'long'}
+            readOnly={readOnly}
+            hasPrev={idx > 0}
+            hasNext={idx >= 0 && idx < order.length - 1}
+            onNavigate={(dir) => {
+              const nextId = order[idx + dir];
+              if (!nextId) return;
+              setTextEditor({ id: nextId, focus: 'long' });
+              const node = gridApiRef.current?.getRowNode(nextId);
+              if (node) gridApiRef.current?.ensureNodeVisible(node, 'middle');
+            }}
+            onSave={(id: string, next: LangtextTexts, old: LangtextTexts) => {
+              const changed: UpdatePositionData = {};
+              const prev: UpdatePositionData = {};
+              if (next.description !== old.description.trim() && next.description) {
+                changed.description = next.description;
+                prev.description = old.description;
+              }
+              if (next.long_text !== old.long_text.trim()) {
+                changed.long_text = next.long_text;
+                prev.long_text = old.long_text;
+              }
+              if (Object.keys(changed).length > 0) onUpdatePosition(id, changed, prev);
+            }}
+            onClose={() => setTextEditor(null)}
+          />
+        );
+      })()}
 
       {/* ── Position-level Variant Picker ─────────────────────────────
        *   Renders only when the description-cell "V" icon was clicked

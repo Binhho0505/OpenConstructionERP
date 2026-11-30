@@ -9,6 +9,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useHasPermission } from '@/shared/lib/permissionGates';
+import { roleAtLeast, useRoleReason } from '@/shared/lib/permissionReason';
 import clsx from 'clsx';
 import {
   Users,
@@ -2969,11 +2970,10 @@ function AssignmentsTab({
   const qc = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
   const userRole = useAuthStore((s) => s.userRole);
-  // Editor / manager / admin can mutate. Lower roles see a read-only view
-  // with the action buttons hidden (the backend RBAC will reject anyway,
-  // but we hide the affordance to keep the UI honest).
-  const canEdit =
-    userRole === 'admin' || userRole === 'manager' || userRole === 'editor';
+  // Editor / manager / admin can mutate. Lower roles see the same rows; the row
+  // actions stay, disabled with the reason (selection only feeds bulk delete).
+  const canEdit = roleAtLeast(userRole, 'editor');
+  const editReason = useRoleReason(canEdit, 'editor');
 
   const idToName = useMemo(() => {
     const m: Record<string, string> = {};
@@ -3247,9 +3247,11 @@ function AssignmentsTab({
                 <table className="oe-table-compact">
                   <thead>
                     <tr>
-                      {canEdit && (
+                      {(
                         <th className="w-8 print:hidden">
                           <input
+                              disabled={!canEdit}
+                              title={editReason}
                             type="checkbox"
                             aria-label={t('common.select_all', {
                               defaultValue: 'Select all',
@@ -3318,9 +3320,11 @@ function AssignmentsTab({
                           )}
                           data-testid={`assign-row-${a.id}`}
                         >
-                          {canEdit && (
+                          {(
                             <td className="print:hidden">
                               <input
+                                  disabled={!canEdit}
+                                  title={editReason}
                                 type="checkbox"
                                 checked={isSelected}
                                 onChange={() => toggleOne(a.id)}
@@ -3451,14 +3455,14 @@ function AssignmentsTab({
                             </Badge>
                           </td>
                           <td className="text-right print:hidden">
-                            {canEdit ? (
                               <div className="inline-flex gap-1">
                                 <button
                                   type="button"
                                   onClick={() => setEditing(a)}
-                                  className="rounded p-1 text-content-secondary hover:text-oe-blue-text hover:bg-oe-blue-subtle"
+                                  className="rounded p-1 text-content-secondary hover:text-oe-blue-text hover:bg-oe-blue-subtle disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                                   aria-label={t('common.edit', { defaultValue: 'Edit' })}
-                                  title={t('common.edit', { defaultValue: 'Edit' })}
+                                  title={editReason ?? t('common.edit', { defaultValue: 'Edit' })}
+                                  disabled={!canEdit}
                                   data-testid={`assign-edit-${a.id}`}
                                 >
                                   <Pencil size={14} />
@@ -3466,27 +3470,17 @@ function AssignmentsTab({
                                 <button
                                   type="button"
                                   onClick={() => setDeleteTarget(a)}
-                                  className="rounded p-1 text-content-secondary hover:text-semantic-error hover:bg-semantic-error-bg"
+                                  className="rounded p-1 text-content-secondary hover:text-semantic-error hover:bg-semantic-error-bg disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                                   aria-label={t('common.delete', {
                                     defaultValue: 'Delete',
                                   })}
-                                  title={t('common.delete', { defaultValue: 'Delete' })}
+                                  title={editReason ?? t('common.delete', { defaultValue: 'Delete' })}
+                                  disabled={!canEdit}
                                   data-testid={`assign-delete-${a.id}`}
                                 >
                                   <Trash2 size={14} />
                                 </button>
                               </div>
-                            ) : (
-                              <span
-                                className="text-xs text-content-tertiary"
-                                title={t('resources.readonly_hint', {
-                                  defaultValue:
-                                    'Read-only - ask a manager to edit assignments',
-                                })}
-                              >
-                                —
-                              </span>
-                            )}
                           </td>
                         </tr>
                       );
@@ -4087,8 +4081,10 @@ function AssignmentTable({
   // cancel which is resources.assign (EDITOR). Hide affordances the user
   // cannot exercise so they don't click a button that always 403s.
   const canConfirm = userRole === 'admin' || userRole === 'manager';
+  const canConfirmReason = useRoleReason(canConfirm, 'manager');
   const canDecline =
     userRole === 'admin' || userRole === 'manager' || userRole === 'editor';
+  const canDeclineReason = useRoleReason(canDecline, 'editor');
   return (
     <div className="overflow-x-auto rounded border border-border-light">
       <table className="oe-table-compact">
@@ -4131,28 +4127,24 @@ function AssignmentTable({
               <td className="text-right">
                 {a.status === 'proposed' && (canConfirm || canDecline) ? (
                   <div className="inline-flex gap-1">
-                    {canConfirm && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon={<CheckCircle2 size={12} />}
-                        onClick={() => onConfirm(a.id)}
-                        disabled={busy}
-                      >
-                        {t('resources.confirm', { defaultValue: 'Confirm' })}
-                      </Button>
-                    )}
-                    {canDecline && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon={<XCircle size={12} />}
-                        onClick={() => onDecline(a.id)}
-                        disabled={busy}
-                      >
-                        {t('resources.decline', { defaultValue: 'Decline' })}
-                      </Button>
-                    )}
+                    <Button disabledReason={canConfirmReason}
+                      size="sm"
+                      variant="ghost"
+                      icon={<CheckCircle2 size={12} />}
+                      onClick={() => onConfirm(a.id)}
+                      disabled={busy}
+                    >
+                      {t('resources.confirm', { defaultValue: 'Confirm' })}
+                    </Button>
+                    <Button disabledReason={canDeclineReason}
+                      size="sm"
+                      variant="ghost"
+                      icon={<XCircle size={12} />}
+                      onClick={() => onDecline(a.id)}
+                      disabled={busy}
+                    >
+                      {t('resources.decline', { defaultValue: 'Decline' })}
+                    </Button>
                   </div>
                 ) : null}
               </td>

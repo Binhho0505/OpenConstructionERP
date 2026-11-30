@@ -1470,6 +1470,7 @@
         "status_archived": "Arkiverad",
         "subject": "Mängdförteckning",
         "tax_vat": "Moms",
+        "tax_included_in_prices": "{tax} ingår i priserna",
         "client": "Kund",
         "client_address": "Kundens adress",
         "project_number": "Projektnummer",
@@ -1644,7 +1645,8 @@
         "no_rejections": "Inget reklamerades.",
         "sig_delivered_by": "Levererad av",
         "counterparty_tax_id": "Momsreg.nr",
-        "counterparty_address": "Adress"
+        "counterparty_address": "Adress",
+        "delivery_address": "Leveransadress"
       },
       "labels": {
         "po_status": {
@@ -1717,7 +1719,8 @@
         "gross_settled": "Reglerat bruttobelopp",
         "no_withholding": "Inget har innehållits från denna betalning.",
         "counterparty_tax_id": "Momsreg.nr",
-        "counterparty_address": "Adress"
+        "counterparty_address": "Adress",
+        "supply_date": "Leveransdatum"
       },
       "labels": {
         "invoice_status": {
@@ -1786,6 +1789,81 @@
         "col_min": "Lägsta",
         "col_max": "Högsta",
         "col_count": "Mätvärden"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Tidplan (Gantt-schema)",
+        "project": "Projekt",
+        "schedule": "Tidplan",
+        "baseline": "Baslinje",
+        "no_baseline": "ingen",
+        "exported": "Exporterad",
+        "data_date": "Statusdatum",
+        "col_wbs": "WBS",
+        "col_activity": "Aktivitet",
+        "col_start": "Start",
+        "col_finish": "Slut",
+        "col_duration": "Dagar",
+        "legend_current": "Aktuell plan",
+        "legend_progress": "Framsteg",
+        "legend_critical": "Kritisk linje",
+        "legend_baseline": "Baslinje",
+        "legend_actual": "Utfall",
+        "legend_milestone": "Milstolpe",
+        "legend_summary": "Sammanfattning",
+        "week_short": "V{n}",
+        "quarter_short": "K{n}",
+        "sheet_of": "Blad {page} av {total}",
+        "no_activities": "Den här tidplanen har inga aktiviteter än."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Avtal",
+        "col_code": "Kod",
+        "col_title": "Benämning",
+        "col_type": "Avtalstyp",
+        "col_role": "Avtalspart",
+        "col_counterparty": "Motpart",
+        "col_original_value": "Ursprungligt värde",
+        "col_total_value": "Avtalsvärde",
+        "col_retention": "Innehållning",
+        "col_start": "Startdatum",
+        "col_end": "Slutdatum",
+        "col_signed": "Undertecknat",
+        "line_code": "Kod",
+        "line_description": "Beskrivning",
+        "line_unit": "Enhet",
+        "line_quantity": "Mängd",
+        "line_unit_rate": "Enhetspris",
+        "lines": "Värdeförteckning",
+        "signer_company": "För företaget"
+      },
+      "labels": {
+        "status": {
+          "draft": "Utkast",
+          "active": "Aktivt",
+          "suspended": "Vilande",
+          "completed": "Slutfört",
+          "terminated": "Uppsagt"
+        },
+        "type": {
+          "lump_sum": "Fast pris",
+          "gmp": "GMP",
+          "cost_plus": "Kostnad plus",
+          "tm": "Löpande räkning",
+          "unit_price": "À-pris",
+          "design_build": "Totalentreprenad",
+          "combination": "Kombination",
+          "remeasurement": "Ommätning",
+          "framework": "Ramavtal",
+          "call_off": "Avrop"
+        },
+        "party": {
+          "client": "Beställarkontrakt",
+          "subcontractor": "Underentreprenadavtal"
+        }
       }
     }
   },
@@ -2076,7 +2154,11 @@
       "notifications.portal.message_received.title": "Nytt portalmeddelande",
       "notifications.portal.message_received.body": "{buyer_name} har skickat ett meddelande.",
       "dispatch.notify.plan_title": "Your daily plan is ready",
-      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines."
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Övervakningsvarning",
+      "notifications.monitoring.action.title": "Övervakning: åtgärdsnivå",
+      "notifications.monitoring.alarm.title": "Övervakningslarm",
+      "notifications.monitoring.crossed.body": "Punkt {point}: {displacement} mm, {rate} mm/day."
     },
     "schedule_headers": {
       "headers": {
@@ -2697,5 +2779,30 @@
         "gap": "Gap"
       }
     }
-  }
+  },
+  "monitoring.crossed.fail": "Punkt {id}: förskjutning {d} mm eller hastighet {r} mm/dygn överskred nivå {level}",
+  "monitoring.crossed.suggestion": "Kontrollera punkten och konstruktionen och bekräfta sedan larmet med en notering.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Varning",
+  "monitoring.level.action": "Åtgärd",
+  "monitoring.level.alarm": "Larm",
+  "monitoring.risk.title": "Mätpunkt {id} på nivå {level}",
+  "monitoring.risk.description": "Förskjutning {d} mm, hastighet {r} mm/dygn mot {profile}. Utkast öppnat av övervakningen: granska och utse en ansvarig.",
+  "monitoring.report.title": "Larmrapport för övervakning",
+  "monitoring.report.project": "Projekt",
+  "monitoring.report.crs": "Koordinatsystem",
+  "monitoring.report.profile": "Gränsvärdesprofil",
+  "monitoring.report.generated": "Genererad",
+  "monitoring.report.point": "Punkt",
+  "monitoring.report.baseline": "Referensvärde (m)",
+  "monitoring.report.latest": "Senaste värde (m)",
+  "monitoring.report.displacement": "Förskjutning (mm)",
+  "monitoring.report.rate": "Hastighet (mm/dygn)",
+  "monitoring.report.level": "Nivå",
+  "monitoring.report.acknowledged": "Bekräftad",
+  "monitoring.report.counts": "Larm: {alarm} · Åtgärd: {action} · Varning: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Iakttagelser",
+  "monitoring.report.no_profile": "Ingen profil, ange en",
+  "monitoring.report.ack_yes": "Ja",
+  "monitoring.report.ack_no": "Nej"
 }

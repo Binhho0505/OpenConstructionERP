@@ -7,6 +7,7 @@ import { boqApi, type Markup, type CreateMarkupData, type UpdateMarkupData } fro
 import { fmtWithCurrency } from './boqHelpers';
 import { markupRegionLabel, type MarkupRegion } from './markupRegionLabel';
 import { toNum } from '@/shared/lib/money';
+import { levyAdjusted } from './markupLevy';
 import { parseDecimalInput } from '@/shared/lib/parseDecimal';
 import { useToastStore } from '@/stores/useToastStore';
 import clsx from 'clsx';
@@ -194,6 +195,10 @@ interface MarkupPanelProps {
   sections?: SectionEntry[];
   /** The bill's `metadata.priced_from_published_rates`: its rates already contain overhead and profit. */
   pricedFromPublishedRates?: boolean;
+  /** The bill's `metadata.tax_included_in_prices`: unit prices already contain the sales tax or VAT. */
+  taxIncludedInPrices?: boolean;
+  /** Direct cost already carrying its tax (``metadata.tax_inclusive`` lines); kept out of every tax line's base. */
+  taxInclusiveCost?: number;
   readOnly?: boolean;
 }
 
@@ -203,7 +208,7 @@ interface EditState {
   value: string;
 }
 
-export function MarkupPanel({ boqId, markups, directCost, currencySymbol, currencyCode, locale, fmt, openSignal, sections, pricedFromPublishedRates = false, readOnly = false }: MarkupPanelProps) {
+export function MarkupPanel({ boqId, markups, directCost, currencySymbol, currencyCode, locale, fmt, openSignal, sections, pricedFromPublishedRates = false, taxIncludedInPrices = false, taxInclusiveCost = 0, readOnly = false }: MarkupPanelProps) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
@@ -227,6 +232,11 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
 
   const publishedRatesMutation = useMutation({
     mutationFn: (next: boolean) => boqApi.update(boqId, { metadata: { priced_from_published_rates: next } }),
+    onSuccess: invalidate,
+  });
+
+  const taxIncludedMutation = useMutation({
+    mutationFn: (next: boolean) => boqApi.update(boqId, { metadata: { tax_included_in_prices: next } }),
     onSuccess: invalidate,
   });
 
@@ -322,7 +332,8 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
       .map((m) => {
         let amount = 0;
         const pct = typeof m.percentage === 'number' && Number.isFinite(m.percentage) ? m.percentage : 0;
-        const base = m.apply_to === 'cumulative' || m.apply_to === 'subtotal' ? running : directCost;
+        const exempt = m.category === 'tax' ? taxInclusiveCost : 0;
+        const base = (m.apply_to === 'cumulative' || m.apply_to === 'subtotal' ? running : directCost) - exempt;
         if (m.markup_type === 'fixed') {
           // fixed_amount arrives as a Decimal-as-string ("500.00"), so a
           // ``typeof === 'number'`` guard rejected it and rendered every fixed
@@ -346,15 +357,17 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
           // direct cost + the markups before it); GAEB import persists tax
           // markups as 'subtotal', so basing it on directCost here would
           // under-state the Amount column and the grand total against the server.
-          amount = running * (pct / 100);
+          amount = (running - exempt) * (pct / 100);
         } else {
-          amount = directCost * (pct / 100);
+          amount = (directCost - exempt) * (pct / 100);
         }
-        running += amount;
+        const levy = levyAdjusted(m.metadata, base, amount);
+        amount = levy.amount;
+        if (levy.compounds) running += amount;
         return { id: m.id, amount };
       });
     return { calcMap: new Map(calculated.map((c) => [c.id, c.amount])), grandTotal: running, calculated };
-  }, [markups, directCost]);
+  }, [markups, directCost, taxInclusiveCost]);
 
   const handleAddMarkup = useCallback(() => {
     addMutation.mutate({
@@ -531,6 +544,24 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
               <span className="block text-xs text-content-tertiary">
                 {t('boq.priced_from_published_rates_hint', {
                   defaultValue: 'They already contain overhead and profit. Validation warns if a markup adds them again.',
+                })}
+              </span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2 px-5 py-2.5 text-sm text-content-primary border-b border-border-light">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={taxIncludedInPrices}
+              disabled={readOnly || taxIncludedMutation.isPending}
+              onChange={(e) => taxIncludedMutation.mutate(e.target.checked)}
+              data-testid="tax-included-in-prices"
+            />
+            <span>
+              {t('boq.tax_included_in_prices', { defaultValue: 'Tax included in prices' })}
+              <span className="block text-xs text-content-tertiary">
+                {t('boq.tax_included_in_prices_hint', {
+                  defaultValue: "Unit prices already contain sales tax or VAT. The printed bill then shows 'included' instead of a 0% tax line.",
                 })}
               </span>
             </span>

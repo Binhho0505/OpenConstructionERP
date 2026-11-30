@@ -43,6 +43,12 @@ LEGACY_HOME_ROOT = ".openestimator"
 #: Records which legacy entries were already copied, so each copies once.
 MIGRATION_MARKER = ".home_state_migrated.json"
 
+#: Records, next to the legacy files, which data dir each entry was copied to.
+LEGACY_CLAIM = ".home_state_migrated_to.json"
+
+#: Set to a true value to skip the legacy copy (test runs, throwaway data dirs).
+SKIP_MIGRATION_ENV = "OE_SKIP_LEGACY_HOME_MIGRATION"
+
 
 def operator_data_dir() -> Path | None:
     """Return the operator data dir, or ``None`` when none is configured.
@@ -134,6 +140,31 @@ def _same_path(left: Path, right: Path) -> bool:
         return left.absolute() == right.absolute()
 
 
+#: Free space a legacy copy must leave behind on the data dir's volume.
+COPY_FREE_RESERVE_BYTES = 2 * 1024**3
+
+
+def _missing_bytes(source: Path, target: Path) -> int:
+    """Total size of the files of ``source`` that ``target`` lacks."""
+    if source.is_file():
+        return 0 if target.exists() else source.stat().st_size
+    total = 0
+    for dirpath, _dirnames, filenames in os.walk(source):
+        rel = Path(dirpath).relative_to(source)
+        for filename in filenames:
+            if not (target / rel / filename).exists():
+                total += (Path(dirpath) / filename).stat().st_size
+    return total
+
+
+def _free_bytes(path: Path) -> int:
+    """Free bytes on the volume that holds ``path`` or its nearest existing parent."""
+    probe = path
+    while not probe.exists() and probe.parent != probe:
+        probe = probe.parent
+    return shutil.disk_usage(probe).free
+
+
 def _copy_missing(source: Path, target: Path) -> int:
     """Copy every file of ``source`` that ``target`` lacks; return how many."""
     if source.is_file():
@@ -153,6 +184,21 @@ def _copy_missing(source: Path, target: Path) -> int:
             shutil.copy2(Path(dirpath) / filename, destination)
             copied += 1
     return copied
+
+
+def _read_claims(path: Path) -> dict[str, str]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+
+def _write_claims(path: Path, claims: dict[str, str]) -> None:
+    try:
+        path.write_text(json.dumps(claims, indent=2, sort_keys=True), encoding="utf-8")
+    except OSError:
+        logger.warning("Could not record legacy home-state copy in %s", path, exc_info=True)
 
 
 def _read_marker(path: Path) -> set[str]:
@@ -181,6 +227,8 @@ def migrate_legacy_home_state(entries: tuple[LegacyEntry, ...] = LEGACY_ENTRIES)
     target_root = operator_data_dir()
     if target_root is None:
         return []
+    if (os.environ.get(SKIP_MIGRATION_ENV) or "").strip().lower() in {"1", "true", "yes", "on"}:
+        return []
     marker = target_root / MIGRATION_MARKER
     done = _read_marker(marker)
     migrated: list[str] = []
@@ -189,14 +237,35 @@ def migrate_legacy_home_state(entries: tuple[LegacyEntry, ...] = LEGACY_ENTRIES)
             continue
         source = legacy_home_dir(entry.root, *entry.parts)
         target = target_root.joinpath(*entry.parts)
+        claim_file = legacy_home_dir(entry.root) / LEGACY_CLAIM
+        claims = _read_claims(claim_file)
+        claimed = claims.get(entry.key)
+        # A legacy entry moves to one data dir; later data dirs (test runs, temp dirs) start empty.
+        if claimed and not _same_path(Path(claimed), target):
+            continue
         try:
             if not source.exists() or _same_path(source, target):
+                continue
+            # A fresh data dir has no marker, so without this every new one (each test
+            # run, each temp dir) received a full copy of a legacy upload store.
+            needed = _missing_bytes(source, target)
+            free = _free_bytes(target_root)
+            if needed > free - COPY_FREE_RESERVE_BYTES:
+                logger.warning(
+                    "Not copying legacy %s (%d MB) to %s: only %d MB free; move it by hand",
+                    source,
+                    needed // 2**20,
+                    target,
+                    free // 2**20,
+                )
                 continue
             copied = _copy_missing(source, target)
         except OSError:
             logger.warning("Could not copy legacy %s to %s; will retry on next start", source, target, exc_info=True)
             continue
         logger.info("Copied %d legacy file(s) from %s to %s (original kept)", copied, source, target)
+        claims[entry.key] = str(target)
+        _write_claims(claim_file, claims)
         done.add(entry.key)
         migrated.append(entry.key)
     if migrated:

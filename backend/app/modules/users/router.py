@@ -40,7 +40,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.demo_accounts import DEMO_ACCOUNT_EMAILS
 from app.core.demo_privacy import redact_model
@@ -84,6 +84,7 @@ from app.modules.users.schemas import (
     UserUpdate,
 )
 from app.modules.users.service import UserService
+from app.modules.users.sidebar_layouts import SidebarLayoutError, read_layouts, validate_layouts
 
 
 class ModulePreferencesPayload(BaseModel):
@@ -101,6 +102,20 @@ class CustomUnitsPayload(BaseModel):
     """
 
     units: list[str]
+
+
+class SidebarLayoutItem(BaseModel):
+    """One named sidebar layout."""
+
+    id: str
+    name: str
+    data: dict[str, Any]
+
+
+class SidebarLayoutsPayload(BaseModel):
+    """The user's saved sidebar layouts."""
+
+    layouts: list[SidebarLayoutItem] = Field(default_factory=list)
 
 
 class SidebarPreferencesPayload(BaseModel):
@@ -693,6 +708,31 @@ async def reset_password(
     return await service.reset_password(data)
 
 
+class VerifyEmailRequest(BaseModel):
+    """Body of the sign-up confirmation call; the token comes from the emailed link."""
+
+    token: str = Field(..., min_length=1, max_length=4096)
+
+
+@router.post("/auth/verify-email/")
+@router.post("/auth/verify-email", include_in_schema=False)
+async def verify_email(
+    data: VerifyEmailRequest,
+    request: Request,
+    service: UserService = Depends(_get_service),
+) -> dict[str, Any]:
+    """Activate a self-registered account from its confirmation link. Rate-limited per IP."""
+    allowed, _remaining = login_limiter.is_allowed(f"verify_{client_identifier(request)}")
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many requests. Please wait a minute and try again.",
+            headers={"Retry-After": "60"},
+        )
+    user = await service.verify_email(data.token)
+    return {"verified": True, "email": user.email}
+
+
 # ── Current user ───────────────────────────────────────────────────────────
 
 
@@ -1105,6 +1145,41 @@ async def save_sidebar_preferences(
     metadata["sidebar_hidden_modules"] = cleaned
     await service.update_profile(uuid.UUID(user_id), metadata_=metadata)
     return SidebarPreferencesPayload(hidden_modules=cleaned)
+
+
+@router.get("/me/sidebar-layouts/", response_model=SidebarLayoutsPayload)
+async def get_sidebar_layouts(
+    user_id: CurrentUserId,
+    service: UserService = Depends(_get_service),
+) -> SidebarLayoutsPayload:
+    """List the current user's named sidebar layouts."""
+    user = await service.get_user(uuid.UUID(user_id))
+    return SidebarLayoutsPayload.model_validate({"layouts": read_layouts(user.metadata_)})
+
+
+@router.put("/me/sidebar-layouts/", response_model=SidebarLayoutsPayload)
+async def save_sidebar_layouts(
+    data: SidebarLayoutsPayload,
+    user_id: CurrentUserId,
+    service: UserService = Depends(_get_service),
+) -> SidebarLayoutsPayload:
+    """Replace the current user's sidebar layouts.
+
+    Names are trimmed, non-empty, at most 60 characters and unique per user;
+    at most 20 layouts are kept. A broken rule answers 422 with a stable code.
+    """
+    try:
+        cleaned = validate_layouts([item.model_dump() for item in data.layouts])
+    except SidebarLayoutError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": exc.code, "message": str(exc)},
+        ) from exc
+    user = await service.get_user(uuid.UUID(user_id))
+    metadata: dict[str, Any] = dict(user.metadata_ or {})
+    metadata["sidebar_layouts"] = cleaned
+    await service.update_profile(uuid.UUID(user_id), metadata_=metadata)
+    return SidebarLayoutsPayload.model_validate({"layouts": cleaned})
 
 
 # ── Dashboard Layout ──────────────────────────────────────────────────────
@@ -1568,7 +1643,15 @@ async def save_onboarding(
     # Also persist module preferences so the sidebar reflects the selection.
     # ``modules_for`` writes an explicit True/False for every known module and
     # forces core modules on, so a profile can never hide Projects/Settings/etc.
-    metadata["module_preferences"] = modules_for(effective_modules)
+    #
+    # Entries for modules the profiles do not govern (optional modules that bring
+    # their own switch, e.g. the design editor link) are not part of the chosen
+    # set. They keep the value the person gave them instead of being dropped.
+    from app.core import onboarding_presets as _presets
+
+    governed = set(_presets._ALL_MODULES)
+    kept = {k: v for k, v in (metadata.get("module_preferences") or {}).items() if k not in governed}
+    metadata["module_preferences"] = {**kept, **modules_for(effective_modules)}
 
     await service.update_profile(uuid.UUID(user_id), metadata_=metadata)
 
@@ -1801,6 +1884,21 @@ async def update_user(
     _guard_admin_scope(payload, target.role, fields.get("role"))
     user = await service.update_profile(user_id, **fields)
     return redact_model(UserResponse.model_validate(user), subject_id=user.id, viewer_id=viewer_id)
+
+
+@router.get(
+    "/{user_id}/verification-link/",
+    dependencies=[Depends(RequirePermission("users.update")), Depends(RequireRole("admin"))],
+)
+async def get_verification_link(
+    user_id: uuid.UUID,
+    payload: CurrentUserPayload,
+    service: UserService = Depends(_get_service),
+) -> dict[str, object]:
+    """Admin-only: the confirmation link of a pending account, for when the email never arrived."""
+    target = await service.get_user(user_id)
+    _guard_admin_scope(payload, target.role)
+    return await service.verification_link(user_id)
 
 
 @router.delete(

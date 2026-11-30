@@ -43,6 +43,8 @@ import { MethodologyActiveCard } from '../methodology/MethodologyActiveCard';
 import { ProjectSubdivisionCard } from './ProjectSubdivisionCard';
 import { ProjectFolderLinkCard } from './ProjectFolderLinkCard';
 import { ProjectComponentTaxCard } from './ProjectComponentTaxCard';
+import { NormPricingCard } from '../norm-pricing/NormPricingCard';
+import { ProjectCompanyCard } from '../legal-entities/ProjectCompanyCard';
 import { ruleSetLabel } from '../validation/ruleSetLabels';
 import {
   listComplianceRulePacks,
@@ -50,6 +52,7 @@ import {
 } from '../contracts/api';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
 import { parseDecimalInput, toDecimalPayloadString } from '@/shared/lib/parseDecimal';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers
@@ -130,6 +133,7 @@ function FxRateModal({
     }
   }, [open, initial]);
 
+  const dismiss = useDismiss({ onClose: onCancel, enabled: open });
   if (!open) return null;
 
   const effectiveCode = code === '__custom__' ? customCode.trim().toUpperCase() : code;
@@ -164,7 +168,7 @@ function FxRateModal({
   };
 
   return (
-    <div className="fixed inset-0 z-modal flex items-center justify-center">
+    <div {...dismiss} className="fixed inset-0 z-modal flex items-center justify-center">
       <div
         className="absolute inset-0 bg-black/70 backdrop-blur-lg animate-fade-in"
         onClick={onCancel}
@@ -901,6 +905,9 @@ export function ProjectSettingsPage() {
         editProjectId={project.id}
       />
 
+      {/* Company and site; renders only once the group has two companies. */}
+      <ProjectCompanyCard projectId={project.id} canEdit />
+
       {/* ── Client: public buyer or private (retention law follows it) ─── */}
       <Card padding="lg">
         <div className="max-w-md">
@@ -1204,6 +1211,9 @@ export function ProjectSettingsPage() {
 
       {/* ── Optional input tax on assembly components ──────────────────── */}
       <ProjectComponentTaxCard project={project} />
+
+      {/* ── Norm-based pricing, only where the country pack supplies it ── */}
+      <NormPricingCard projectId={project.id} />
 
       {/* ── Estimating methodology (active switcher) ────────────────────── */}
       {/* The id="methodology" anchor is the deep-link target from the

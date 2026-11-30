@@ -65,6 +65,7 @@ import { initialFilter } from '@/shared/lib/defaultFilters';
 import { VoiceEntry, getField } from '@/features/voice';
 import { InsightsPanel, InsightsToggleButton, useModuleInsights } from '@/features/insights';
 import { buildTasksInsights } from './tasksInsights';
+import { BUILTIN_STATUSES, canMoveStatus, statusOptionsFor, withTaskStatus } from './statusTransitions';
 
 /* ── Constants ─────────────────────────────────────────────────────────── */
 
@@ -155,32 +156,6 @@ function saveCustomStatuses(statuses: CustomStatus[]): void {
   } catch { /* Ignore */ }
 }
 
-const BUILTIN_STATUSES: TaskStatus[] = ['draft', 'open', 'in_progress', 'completed'];
-
-/**
- * Allowed status transitions — kept in lockstep with the backend state
- * machine (`backend/app/modules/tasks/service.py:_TASK_STATUS_TRANSITIONS`).
- * The dropdown only offers the current status plus its legal targets so
- * the UI never produces a transition the server rejects with HTTP 400.
- */
-const STATUS_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
-  draft: ['open'],
-  open: ['in_progress', 'completed', 'draft'],
-  in_progress: ['completed', 'open'],
-  completed: ['open', 'in_progress'],
-};
-
-/** Built-in status options to show for a task currently in `current`:
- *  the current value itself plus every legal next state. */
-function STATUS_OPTIONS_FOR(current: string): TaskStatus[] {
-  const cur = current as TaskStatus;
-  const targets = STATUS_TRANSITIONS[cur] ?? [];
-  const known = BUILTIN_STATUSES.includes(cur);
-  // For an unknown/custom current status keep the full built-in list so
-  // the user can move the task back onto a standard track.
-  const base = known ? [cur, ...targets] : [...BUILTIN_STATUSES];
-  return Array.from(new Set(base));
-}
 
 /** Get the color class for any task type, including custom categories. */
 function getTypeColor(taskType: string, customCategories: CustomCategory[]): string {
@@ -746,7 +721,7 @@ const TaskCard = React.memo(function TaskCard({
                 aria-label={t('tasks.change_status', { defaultValue: 'Change status' })}
                 className="oe-select oe-input-sm h-4"
               >
-                {STATUS_OPTIONS_FOR(task.status).map((s) => (
+                {statusOptionsFor(task.status).map((s) => (
                   <option key={s} value={s}>
                     {t(`tasks.status_${s}`, {
                       defaultValue: s
@@ -1275,13 +1250,12 @@ export function TasksPage() {
       updateTask(id, { status: status as TaskStatus }),
     onMutate: async ({ id, status }) => {
       await qc.cancelQueries({ queryKey: ['tasks'] });
-      const snapshots = qc.getQueriesData<Task[]>({ queryKey: ['tasks'] });
-      for (const [key, list] of snapshots) {
-        if (!list) continue;
-        qc.setQueryData<Task[]>(
-          key,
-          list.map((t) => (t.id === id ? { ...t, status: status as TaskStatus } : t)),
-        );
+      // The board caches a page ({ items, total }), other screens may cache a
+      // bare list under the same prefix; patch whichever shape is there.
+      const snapshots = qc.getQueriesData<unknown>({ queryKey: ['tasks'] });
+      for (const [key, cached] of snapshots) {
+        const next = withTaskStatus(cached, id, status as TaskStatus);
+        if (next !== cached) qc.setQueryData(key, next);
       }
       return { snapshots };
     },
@@ -1313,12 +1287,8 @@ export function TasksPage() {
       // statuses have no server-side state machine, so any move that
       // touches a non-built-in status is allowed through.
       const curStatus = (current?.status ?? '') as TaskStatus;
-      const bothBuiltin =
-        BUILTIN_STATUSES.includes(curStatus) &&
-        BUILTIN_STATUSES.includes(status as TaskStatus);
-      if (current && bothBuiltin) {
-        const allowed = STATUS_TRANSITIONS[curStatus] ?? [];
-        if (!allowed.includes(status as TaskStatus)) {
+      if (current) {
+        if (!canMoveStatus(curStatus, status)) {
           addToast({
             type: 'warning',
             title: t('tasks.illegal_transition', {
@@ -1472,7 +1442,7 @@ export function TasksPage() {
                 exportMut.isPending ? (
                   <Loader2 size={14} className="animate-spin" />
                 ) : (
-                  <Download size={14} />
+                  <Upload size={14} />
                 )
               }
               onClick={() => exportMut.mutate()}
@@ -1483,7 +1453,7 @@ export function TasksPage() {
             <Button
               variant="secondary"
               size="sm"
-              icon={<Upload size={14} />}
+              icon={<Download size={14} />}
               onClick={() => {
                 setShowImportModal(true);
                 setImportFile(null);
@@ -2051,7 +2021,7 @@ export function TasksPage() {
                   input.click();
                 }}
               >
-                <Upload size={24} className="text-content-tertiary mb-2" />
+                <Download size={24} className="text-content-tertiary mb-2" />
                 <p className="text-sm text-content-secondary text-center">
                   {importFile
                     ? importFile.name
@@ -2113,7 +2083,7 @@ export function TasksPage() {
                   {importPending ? (
                     <Loader2 size={16} className="animate-spin mr-1.5" />
                   ) : (
-                    <Upload size={16} className="mr-1.5" />
+                    <Download size={16} className="mr-1.5" />
                   )}
                   <span>{t('tasks.import_btn', { defaultValue: 'Import' })}</span>
                 </Button>

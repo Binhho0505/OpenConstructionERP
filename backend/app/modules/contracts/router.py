@@ -38,6 +38,7 @@ from app.core.content_disposition import attachment_disposition
 from app.core.i18n import get_locale
 from app.core.json_merge import merge_metadata
 from app.core.validation.messages import translate
+from app.core.valuation_grid import ValuationGridResponse, ValuationNote
 from app.dependencies import (
     CurrentUserId,
     RequirePermission,
@@ -138,6 +139,7 @@ from app.modules.contracts.schemas import (
     ProgressClaimCommitRequest,
     ProgressClaimCreate,
     ProgressClaimLineCreate,
+    ProgressClaimLineQuantities,
     ProgressClaimLineResponse,
     ProgressClaimLineUpdate,
     ProgressClaimListResponse,
@@ -1401,7 +1403,7 @@ async def populate_claim_from_progress(
     session: SessionDep,
     user_id: CurrentUserId,
     boq_position_ids: list[uuid.UUID] | None = Query(default=None),
-    _perm: None = Depends(RequirePermission("contracts.update")),
+    _perm: None = Depends(RequirePermission("contracts.read")),
 ) -> ProgressClaimPopulatePreviewResponse:
     """Preview claim lines derived from the latest progress observations.
 
@@ -1410,7 +1412,7 @@ async def populate_claim_from_progress(
     to a BOQ position with at least one progress observation are included; lines
     that are unlinked, have no observation yet, or carry a different currency
     than the claim are skipped and counted (so the UI can hint why). Requires
-    ``contracts.update`` and project-level access on the owning project.
+    ``contracts.read`` and project-level access; committing the lines needs ``contracts.update``.
     """
     await _verify_claim_access(session, claim_id, user_id)
     service = ContractsService(session)
@@ -1467,7 +1469,140 @@ async def list_claim_lines(
     await _verify_claim_access(session, claim_id, user_id)
     repo = ProgressClaimLineRepository(session)
     items = await repo.list_for_claim(claim_id)
-    return [ProgressClaimLineResponse.model_validate(it) for it in items]
+    return await _with_valuation_findings(items, target_id=str(claim_id))
+
+
+async def _with_valuation_findings(items: list[Any], *, target_id: str) -> list[ProgressClaimLineResponse]:
+    """Claim lines with their submitted / assessed / certified findings attached."""
+    from app.core.validation.rules.commercial_control import evaluate
+
+    out = [ProgressClaimLineResponse.model_validate(it) for it in items]
+    findings = await evaluate(
+        {
+            "valuation_lines": [
+                {
+                    "id": str(r.id),
+                    "label": str(r.contract_line_id),
+                    "submitted": str(r.period_completed_qty),
+                    "assessed": str(r.assessed_qty),
+                    "certified": str(r.certified_qty),
+                }
+                for r in out
+            ]
+        },
+        target_type="progress_claim",
+        target_id=target_id,
+    )
+    by_line: dict[str, list[dict[str, Any]]] = {}
+    for finding in findings:
+        by_line.setdefault(str(finding.get("element_ref") or ""), []).append(finding)
+    for row in out:
+        row.findings = by_line.get(str(row.id), [])
+    return out
+
+
+#: Claim statuses in which the payer's assessed / certified quantity may still be recorded.
+_QTY_ASSESS_STATUSES = frozenset({"draft", "submitted"})
+_QTY_CERTIFY_STATUSES = frozenset({"draft", "submitted", "approved"})
+
+
+@router.patch(
+    "/progress-claim-lines/{line_id}/quantities",
+    response_model=ProgressClaimLineResponse,
+)
+async def update_claim_line_quantities(
+    line_id: uuid.UUID,
+    data: ProgressClaimLineQuantities,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("contracts.update")),
+) -> ProgressClaimLineResponse:
+    """Record the assessed and certified quantity of one claim line.
+
+    The assessment is open until the claim is approved and the certificate
+    until it is certified; after that the quantities are what was paid on.
+    The change is audited.
+    """
+    from app.core.audit_log import log_activity
+
+    repo = ProgressClaimLineRepository(session)
+    obj = await repo.get_by_id(line_id)
+    if obj is None:
+        raise HTTPException(status_code=404, detail="Claim line not found")
+    claim = await _verify_claim_access(session, obj.progress_claim_id, user_id)
+    fields = {k: v for k, v in data.model_dump(exclude_unset=True).items() if v is not None}
+    allowed = {"assessed_qty": _QTY_ASSESS_STATUSES, "certified_qty": _QTY_CERTIFY_STATUSES}
+    for name in fields:
+        if claim.status not in allowed[name]:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "error": "quantities_locked",
+                    "message": f"The claim is {claim.status!r}; its {name.replace('_', ' ')} can no longer change.",
+                    "claim_status": claim.status,
+                },
+            )
+    if fields:
+        before = {k: str(getattr(obj, k)) for k in fields}
+        await repo.update_fields(line_id, **fields)
+        await session.refresh(obj)
+        await log_activity(
+            session,
+            actor_id=user_id,
+            entity_type="progress_claim_line",
+            entity_id=str(line_id),
+            action="quantities_updated",
+            module="contracts",
+            metadata={k: {"from": before[k], "to": str(v)} for k, v in fields.items()},
+        )
+    return (await _with_valuation_findings([obj], target_id=str(obj.progress_claim_id)))[0]
+
+
+@router.get("/progress-claims/{claim_id}/valuation-grid", response_model=ValuationGridResponse)
+async def get_claim_valuation_grid(
+    claim_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("contracts.read")),
+) -> ValuationGridResponse:
+    """Submitted, assessed and certified quantity and amount per line, each with its source."""
+    from app.modules.contracts.valuation_grid import build_claim_grid
+
+    claim = await _verify_claim_access(session, claim_id, user_id)
+    return ValuationGridResponse(**await build_claim_grid(session, claim))
+
+
+@router.put("/progress-claims/{claim_id}/valuation-note", response_model=ValuationGridResponse)
+async def set_claim_valuation_note(
+    claim_id: uuid.UUID,
+    data: ValuationNote,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("contracts.update")),
+) -> ValuationGridResponse:
+    """Record why a running total went down (or any remark on the valuation). Audited."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from app.core.audit_log import log_activity
+    from app.modules.contracts.valuation_grid import NOTE_KEY, build_claim_grid, claim_note
+
+    claim = await _verify_claim_access(session, claim_id, user_id)
+    before = claim_note(claim)
+    meta = dict(claim.metadata_ or {})
+    meta[NOTE_KEY] = data.note.strip()
+    claim.metadata_ = meta
+    flag_modified(claim, "metadata_")
+    await session.flush()
+    await log_activity(
+        session,
+        actor_id=user_id,
+        entity_type="progress_claim",
+        entity_id=str(claim_id),
+        action="valuation_note_updated",
+        module="contracts",
+        metadata={"from": before, "to": meta[NOTE_KEY]},
+    )
+    return ValuationGridResponse(**await build_claim_grid(session, claim))
 
 
 @router.post(
@@ -3181,3 +3316,8 @@ async def export_form_application_pdf(
             "Content-Language": form.language,
         },
     )
+
+
+from app.modules.contracts.export_routes import export_router  # noqa: E402
+
+router.include_router(export_router)

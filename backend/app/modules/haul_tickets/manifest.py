@@ -3,6 +3,7 @@
 """Haul​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠ tickets module manifest."""
 
 from app.core.module_loader import ModuleManifest
+from app.modules.haul_tickets.data_paths import DATA_PATHS
 
 manifest = ModuleManifest(
     name="oe_haul_tickets",
@@ -19,7 +20,16 @@ manifest = ModuleManifest(
     author="OpenConstructionERP Core Team",
     category="field",
     depends=["oe_projects"],
-    optional_depends=["oe_site_logistics", "oe_equipment", "oe_procurement", "oe_boq", "oe_costmodel"],
+    optional_depends=[
+        "oe_site_logistics",
+        "oe_equipment",
+        "oe_procurement",
+        "oe_boq",
+        "oe_costmodel",
+        "oe_surfaces_volumes",
+        "oe_stockpiles",
+    ],
     auto_install=True,
     enabled=True,
+    data_paths=DATA_PATHS,
 )

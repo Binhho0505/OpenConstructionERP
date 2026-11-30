@@ -12,6 +12,10 @@
       "fail": "La previsión supera el importe planificado.",
       "suggestion": "Revise el origen de la previsión; registre una previsión manual con motivo si espera ahorros."
     },
+    "forecast_over_target": {
+      "fail": "La previsión supera el coste objetivo de las partidas de esta línea de coste.",
+      "suggestion": "Compare los pedidos y subcontratos con los precios objetivo; registre una previsión manual con su motivo si el objetivo ya no se sostiene."
+    },
     "partly_awarded": {
       "fail": "Solo se ha adjudicado una parte del importe planificado; la previsión podría omitir trabajos aún por adjudicar.",
       "suggestion": "Si en esta partida aún quedan trabajos por adjudicar, introduzca una previsión manual."
@@ -83,6 +87,10 @@
     "percentage_within_band": {
       "fail": "\"{markup}\" es {percentage}% como línea de tipo \"{category}\", fuera de la banda plausible de 0 a {ceiling}%",
       "suggestion": "Revise la coma decimal. La línea se calcula exactamente como se introdujo en cualquier caso"
+    },
+    "tax_included_and_tax_markup": {
+      "fail": "El presupuesto está marcado con impuesto incluido en los precios, pero además tiene el recargo de impuesto activo «{markup}», por lo que el impuesto se cuenta dos veces",
+      "suggestion": "Desactive el ajuste «Impuesto incluido en los precios» o desactive el recargo de impuesto"
     },
     "cumulative_base_is_settled": {
       "fail": "\"{markup}\" se aplica a \"{apply_to}\" pero nada la precede, por lo que se calcula solo sobre el coste directo",
@@ -247,6 +255,10 @@
       "fail_import": "Importación desde {format}: la partida {ordinal}, {field} no llegó intacta (archivo: {original}, presupuesto: {written})",
       "fail_export": "Exportación a {format}: la partida {ordinal}, {field} no salió intacta (presupuesto: {original}, archivo: {written})",
       "suggestion": "Abra el informe de intercambio de este archivo, corrija la línea o el origen y repita el intercambio"
+    },
+    "linked_occurrences_agree": {
+      "fail": "Las apariciones vinculadas {ordinals} tienen distinto precio o unidad.",
+      "suggestion": "Abra Líneas repetidas y vuelva a vincular las apariciones desde la línea correcta."
     }
   },
   "din276": {
@@ -299,6 +311,10 @@
     "unit_exportable": {
       "fail": "Partida {ordinal}: la unidad '{unit}' no cabe en el campo GAEB QU de 4 caracteres y se recortaría al exportar",
       "suggestion": "Use un código de unidad GAEB de 4 caracteres como máximo (m, m2, m3, St, h, psch, kg, t)"
+    },
+    "short_text_length": {
+      "fail": "Partida {ordinal}: el texto corto tiene {length} caracteres; la exportación GAEB lo recorta a 70",
+      "suggestion": "Acorte el texto corto a 70 caracteres y deje los detalles en el texto largo"
     }
   },
   "nrm": {
@@ -412,7 +428,10 @@
       "suggestion": "Asigne un código GB/T 50500 de 9 dígitos (p. ej., 010101001)"
     },
     "valid_code": {
-      "fail": "Código GB/T 50500 '{code}' inválido - se esperan 9 o 12 dígitos"
+      "fail": "Código GB/T 50500 '{code}' inválido - se esperan 9 o 12 dígitos o un código complementario como 01B001"
+    },
+    "code_unique": {
+      "fail": "El código de partida '{code}' se usa más de una vez en el mismo subproyecto"
     }
   },
   "cpwd": {
@@ -727,6 +746,10 @@
     "constraint_conflict": {
       "fail": "La actividad '{activity}' está restringida por {constraint} al {date}, pero sus predecesoras solo la permiten {days} días después.",
       "suggestion": "Mueva la fecha de restricción, acorte la cadena de predecesoras o acepte la holgura negativa."
+    },
+    "duration_follows_bill_quantity": {
+      "fail": "{activity} se dimensionó para una cantidad de {planned}, el presupuesto tiene ahora {current}.",
+      "suggestion": "Guarde de nuevo la partida para recalcular la duración, o escriba una duración para fijarla."
     }
   },
   "sheet_completeness": {
@@ -828,6 +851,14 @@
       "fail": "La línea {line} no está vinculada a una partida de coste, así que su pedido no aparecerá como comprometido contra el presupuesto",
       "suggestion": "Genere la línea desde el BOQ o vincúlela a una partida de coste antes de pedir"
     },
+    "requisition_value_band_currency": {
+      "fail": "La línea {line} está valorada en {currency}, pero los umbrales de importe de aprobación están en {band_currency}, por lo que su valor no puede decidir los aprobadores",
+      "suggestion": "Valore la línea en la moneda de los umbrales o muévala a una solicitud aparte"
+    },
+    "requisition_unpriced_under_bands": {
+      "fail": "La línea {line} no tiene precio, por lo que cuenta como cero en el importe que decide quién aprueba esta solicitud",
+      "suggestion": "Introduzca un coste unitario para la línea antes de enviarla"
+    },
     "requisition_suggested_vendor_in_directory": {
       "fail": "La línea {line} sugiere al proveedor {vendor}, que no está en el directorio de proveedores",
       "suggestion": "Elija al proveedor sugerido del directorio de proveedores o borre la sugerencia"
@@ -887,6 +918,14 @@
     "receipt_inspection_closed": {
       "fail": "La inspección de recepción del albarán {receipt} del pedido {po} todavía no está superada",
       "suggestion": "Complete la inspección o deje constancia de por qué el material puede pagarse antes"
+    },
+    "po_line_budget_line": {
+      "fail": "La línea {line} no está asignada a una línea de presupuesto (código y tipo de coste)",
+      "suggestion": "Elija la línea de presupuesto a la que compromete esta línea"
+    },
+    "po_line_budget_type_known": {
+      "fail": "La línea {line} está asignada a una línea de presupuesto con la categoría \"{category}\", que no es un tipo de coste",
+      "suggestion": "Asigne la línea a una línea de presupuesto de tipo mano de obra, material, equipo, subcontrato u otros"
     }
   },
   "subcontract": {
@@ -949,6 +988,48 @@
     "change_time_within_owner": {
       "fail": "Los impactos de plazo de los subcontratos de {code} suman {sub_days} días, más de los {owner_days} días concedidos por el propietario",
       "suggestion": "Revise las reclamaciones de plazo de los subcontratistas o solicite al propietario una ampliación equivalente"
+    },
+    "pay_app_over_complete": {
+      "fail": "La partida {line} alcanza el {percent} % de su valor programado tras este periodo ({completed} de {scheduled})",
+      "suggestion": "Reduzca el importe de este periodo o registre el motivo de facturar por encima del valor programado"
+    },
+    "pay_app_line_negative": {
+      "fail": "La partida {line} sumaría {completed} a la fecha, por debajo de cero"
+    },
+    "pay_app_within_agreement": {
+      "fail": "Las certificaciones suman {billed}, por encima del valor del contrato más las modificaciones aprobadas de {limit}"
+    },
+    "pay_app_correct": {
+      "suggestion": "Corrija los importes de esta certificación o aumente el valor del contrato mediante una modificación aprobada"
+    },
+    "required_documents": {
+      "fail": "Documento requerido: {document} ({state})",
+      "suggestion": "Adjunte el documento, firmado y vigente, al contrato de subcontratación",
+      "states": {
+        "missing": "falta",
+        "unsigned": "sin firmar",
+        "expired": "vencido"
+      }
+    },
+    "document_roles": {
+      "terms_and_conditions": "Términos y condiciones",
+      "safety_agreement": "Acuerdo de seguridad",
+      "safety_plan": "Plan de seguridad",
+      "insurance": "Seguro",
+      "method_statement": "Método de trabajo",
+      "other": "Otro documento"
+    },
+    "levies_reconcile": {
+      "fail": "El valor de la obra menos cargos y retención da {expected}, pero el importe a pagar es {payable}",
+      "suggestion": "Recalcule la liquidación con las condiciones del subcontrato en lugar de editar importes a mano."
+    },
+    "payment_discount_reconciles": {
+      "fail": "El descuento por pronto pago es {discount}, pero la tasa pactada sobre el importe a pagar da {expected}",
+      "suggestion": "Recalcule el descuento con la tasa pactada y el importe a pagar."
+    },
+    "agreement_budget_line": {
+      "fail": "El contrato no está asignado a una línea de presupuesto con un tipo de coste conocido",
+      "suggestion": "Elija la línea de presupuesto a la que compromete este subcontrato"
     }
   },
   "submittal": {
@@ -1078,7 +1159,9 @@
     "boq_bulk_items_required": "La lista 'items' es obligatoria y no debe estar vacía",
     "boq_classification_unavailable": "Servicio de clasificación no disponible",
     "boq_budget_no_positions": "El presupuesto no tiene partidas: nada que presupuestar.",
-    "boq_fix_unit_rate_required": "Se requiere un parámetro 'unit_rate' no negativo"
+    "boq_fix_unit_rate_required": "Se requiere un parámetro 'unit_rate' no negativo",
+    "levy_code_taken": "Ya existe en el catálogo un cargo con este código.",
+    "role_required": "Esta acción requiere el rol {role} o superior"
   },
   "variations": {
     "boq_lines_are_traced": {
@@ -1204,6 +1287,10 @@
       "norm_collapsed": "Posición {ordinal}: las filas de recursos perdieron su rendimiento de catálogo y llevan la cantidad de la posición en su lugar, por lo que el precio unitario no se volvió a derivar de ellas",
       "whole_position_quantities": "Posición {ordinal}: las filas de recursos llevan cantidades de toda la posición en vez de rendimientos por unidad, por lo que el precio unitario no se volvió a derivar de ellas",
       "suggestion": "Revise el descompuesto - vuelva a derivar la posición desde su elemento de catálogo mediante la revisión de rendimientos de recursos, o corrija las filas a mano"
+    },
+    "aligned_rate_kept": {
+      "fail": "Partida {ordinal}: los precios de los recursos se alinearon con la lista de precios, pero se mantuvo el precio unitario porque las filas de recursos no pueden recalcularlo",
+      "suggestion": "Revise las filas de recursos de la partida y fije el precio unitario a mano, o corrija la descomposición y recalcule los precios."
     }
   },
   "poland": {
@@ -2014,6 +2101,940 @@
     "crew_without_record": {
       "fail": "Había una cuadrilla de {headcount} en obra pero no consta trabajo, inspección ni retraso.",
       "suggestion": "Añada lo que hizo la cuadrilla o el retraso que paralizó el trabajo."
+    }
+  },
+  "framework_agreement": {
+    "item_not_in_agreement": {
+      "fail": "La línea {code} no es una partida activa del acuerdo {agreement}; regístrela como trabajo adicional.",
+      "suggestion": "Quite la línea del pedido y registre el trabajo como adicional del pedido."
+    },
+    "rate_deviates": {
+      "fail": "El precio {rate} de la línea {code} difiere del precio del acuerdo {expected}.",
+      "suggestion": "Los precios del pedido vienen del acuerdo; vuelva a valorar la línea con la lista de precios."
+    },
+    "order_outside_validity": {
+      "fail": "La fecha del pedido {date} está fuera de la vigencia del acuerdo del {from} al {to}.",
+      "suggestion": "Feche el pedido dentro de la vigencia o prorrogue antes el acuerdo."
+    },
+    "rate_period_gap": {
+      "fail": "Ningún período de precios cubre el {date}.",
+      "suggestion": "Añada un período de precios que cubra esa fecha en la pestaña Precios y revisión."
+    },
+    "escalation_unresolved": {
+      "fail": "El índice {series} no tiene valor para {period}; el precio no se puede revisar.",
+      "suggestion": "Introduzca el valor del índice de ese mes en Índices de precios y vuelva a valorar el pedido."
+    },
+    "cap_exceeded": {
+      "fail": "Este pedido lleva el acuerdo a {total} con un tope de {cap}; margen {headroom}.",
+      "suggestion": "Reduzca el pedido al margen o emítalo con una autorización motivada."
+    },
+    "cap_threshold": {
+      "fail": "El uso del acuerdo ha alcanzado el {pct} % del tope.",
+      "suggestion": "Avise al cliente a tiempo para preparar un acuerdo posterior."
+    },
+    "item_max_qty": {
+      "fail": "Partida {code}: {qty} pedidos hasta hoy superan el máximo declarado {max}.",
+      "suggestion": "Acuerde la cantidad adicional con el cliente antes del próximo pedido."
+    },
+    "min_at_risk": {
+      "fail": "Quedan {days} días y está pedido el {pct} % del mínimo garantizado.",
+      "suggestion": "Trate la diferencia con el cliente mientras aún se puede pedir."
+    },
+    "currency_mismatch": {
+      "fail": "La moneda del pedido {cur} difiere de la moneda del acuerdo {agr}.",
+      "suggestion": "Los pedidos se valoran en la moneda del acuerdo."
+    },
+    "adjustment_unknown": {
+      "fail": "La condición {tag} no tiene ajuste en este acuerdo.",
+      "suggestion": "Añada el ajuste en la pestaña Condiciones o quite la condición del pedido."
+    },
+    "direct_claim": {
+      "fail": "Las certificaciones se emiten sobre los pedidos, no sobre el acuerdo.",
+      "suggestion": "Abra el pedido bajo el que se hizo el trabajo y certifique allí."
+    },
+    "duplicate_item": {
+      "fail": "El código {code} aparece dos veces en el período {period}.",
+      "suggestion": "Deje una fila por código antes de guardar la lista de precios."
+    },
+    "measured_over_ordered": {
+      "fail": "Lo medido {m} supera lo pedido {o} en la línea {code}; valore un adicional.",
+      "suggestion": "Registre el exceso como modificación del pedido."
+    },
+    "term_over_legal_max": {
+      "fail": "La vigencia de {years} años supera el límite de {max} años de {source} (paquete).",
+      "suggestion": "Revise la vigencia con el cliente; el límite se indica, no se impone."
+    }
+  },
+  "estimate_archive": {
+    "arc_hash_mismatch": {
+      "fail": "La huella no coincide: el registro da {actual}, el sello indica {sealed}. Considere el registro alterado."
+    },
+    "arc_total_mismatch": {
+      "fail": "El total sellado {seal} difiere de la adjudicación {award} en {diff}."
+    },
+    "arc_no_breakdown": {
+      "fail": "{n} partidas no tienen desglose; sus precios no podrán rastrearse."
+    },
+    "arc_no_markups": {
+      "fail": "El presupuesto no tiene recargos que sellar."
+    },
+    "arc_sealed_after_signing": {
+      "fail": "Sellado {days} días después de firmar el contrato."
+    },
+    "arc_no_receipt": {
+      "fail": "La contraparte aún no ha confirmado la huella."
+    },
+    "arc_open_not_closed": {
+      "fail": "La apertura {id} lleva {days} días abierta sin acta."
+    },
+    "arc_open_no_reason": {
+      "fail": "Una apertura necesita un motivo y una referencia."
+    },
+    "arc_open_one_party": {
+      "fail": "Solo figura una parte; registre por qué falta la otra."
+    },
+    "var_basis_no_seal": {
+      "fail": "La partida {code} se valora con la base original, pero no existe un presupuesto sellado."
+    },
+    "var_basis_deviation": {
+      "fail": "Partida {code}: {field} cambió de {old} a {new} sin nota."
+    },
+    "var_new_resource_no_evidence": {
+      "fail": "El nuevo recurso {res} no tiene fecha de precio ni referencia de oferta."
+    },
+    "var_markup_not_sealed": {
+      "fail": "La partida {code} aplica el recargo {m}, que no está en el sello."
+    },
+    "var_abnormal_carried_rate": {
+      "fail": "El coste aplicado {c} se aparta un {pct} % de la referencia."
+    },
+    "arc_mutation_refused": {
+      "fail": "Un presupuesto sellado no se puede cambiar ni borrar. Selle una nueva versión que lo sustituya."
+    },
+    "contents_locked": "El contenido sigue sellado hasta que empiece una apertura formal.",
+    "market_off": "Los presupuestos sellados no forman parte del perfil de mercado de este proyecto.",
+    "contract_required": "Se necesita un contrato con el cliente antes de sellar un presupuesto como base del contrato."
+  },
+  "boq_revision": {
+    "superseded_still_editable": {
+      "fail": "La revisión {label} aún se puede editar aunque después se creó {later}; los cambios hechos aquí no se trasladan",
+      "suggestion": "Bloquee {label} para congelarla o siga trabajando en la revisión más reciente"
+    }
+  },
+  "schedule_baseline": {
+    "single_approved": {
+      "fail": "Este cronograma tiene más de una línea base aprobada ({baselines}).",
+      "suggestion": "Apruebe la línea base que debe regir; aprobar una retira la aprobación de las demás."
+    }
+  },
+  "project_catalogue": {
+    "unit_present": {
+      "fail": "El precio {code} no tiene unidad.",
+      "suggestion": "Indique la unidad a la que se refiere el precio, por ejemplo m2, m3 o h."
+    },
+    "duplicate_code": {
+      "fail": "El código {code} lo usa más de un precio en este proyecto.",
+      "suggestion": "Mantenga un precio por código o asigne a la variante un código propio."
+    },
+    "currency_differs": {
+      "fail": "El precio {code} está en {currency}, pero el proyecto se presupuesta en {project_currency}.",
+      "suggestion": "Convierta el precio a la moneda del proyecto o confirme que la moneda extranjera es intencionada."
+    },
+    "override_far": {
+      "fail": "El precio local de {code} se aparta un {percent} % de su precio de origen {source_rate}.",
+      "suggestion": "Compruebe si hay una coma desplazada o anote por qué este proyecto necesita otro precio."
+    },
+    "source_changed": {
+      "fail": "El precio de origen de {code} cambió de {old} a {new} desde que el proyecto lo copió.",
+      "suggestion": "Adopte el nuevo precio de origen o mantenga el precio local de forma consciente."
+    }
+  },
+  "schedule_mspdi_import": {
+    "task_dates": {
+      "missing_dates": "La tarea {ref} «{name}» no tiene fecha de inicio o de fin.",
+      "finish_before_start": "La tarea {ref} «{name}» termina ({finish}) antes de empezar ({start}).",
+      "suggestion": "Corrija las fechas en el programa de origen y vuelva a exportarlo. Las fechas nunca se suponen al importar."
+    },
+    "unique_ids": {
+      "duplicate_uid": "El ID de tarea {ref} aparece más de una vez; solo se conserva la primera tarea.",
+      "suggestion": "Asigne a cada tarea un ID único en el programa de origen."
+    },
+    "links_resolve": {
+      "dangling_link": "Tarea {ref} «{name}»: la predecesora {predecessor} no está en el archivo, el vínculo se omite.",
+      "duplicate_link": "Tarea {ref} \"{name}\": se omite un segundo vínculo desde el predecesor {predecessor}, se conserva un vínculo por par.",
+      "self_link": "La tarea {ref} «{name}» está vinculada a sí misma, el vínculo se omite.",
+      "unknown_link_type": "Tarea {ref} «{name}»: el tipo de vínculo {type} es desconocido y se lee como fin a comienzo.",
+      "suggestion": "Revise los vínculos lógicos en el programa de origen."
+    },
+    "values_in_range": {
+      "percent_out_of_range": "Tarea {ref} «{name}»: {value} % completado está fuera de 0-100 y se limita.",
+      "outline_gap": "La tarea {ref} «{name}» salta un nivel de esquema ({level}); se coloca bajo el resumen más cercano por encima.",
+      "suggestion": "Revise el % completado y la sangría en el programa de origen."
+    },
+    "calendar_work_days": {
+      "calendar_no_work_days": "El calendario {calendar} no tiene ningún día laborable.",
+      "suggestion": "Marque los días laborables de este calendario en el programa de origen."
+    }
+  },
+  "schedule_pdf_import": {
+    "no_text_layer": {
+      "fail": "El PDF no tiene capa de texto, no se puede leer su tabla.",
+      "suggestion": "Exporte el cronograma como XML de MS Project, XER o Excel e importe ese archivo."
+    },
+    "dates_parsed": {
+      "fail": "Fila {row}: un inicio o un fin no es una fecha.",
+      "suggestion": "Revise las columnas de fecha y el orden día/mes, o corrija la fecha en el origen."
+    },
+    "finish_before_start": {
+      "fail": "Fila {row}: el fin es anterior al inicio.",
+      "suggestion": "Corrija las fechas en el cronograma de origen."
+    },
+    "duration_mismatch": {
+      "fail": "Fila {row}: la duración impresa difiere de los días laborables entre inicio y fin.",
+      "suggestion": "Se conservan las fechas; revise la columna de duración y el calendario del proyecto."
+    },
+    "unique_ids": {
+      "fail": "Fila {row}: otra fila usa el mismo ID de actividad.",
+      "suggestion": "Asigne un ID único a cada actividad en el cronograma de origen."
+    },
+    "links_resolve": {
+      "fail": "Fila {row}: un predecesor no es una actividad de la tabla.",
+      "suggestion": "Revise la columna de predecesoras; los vínculos sin resolver se omiten."
+    }
+  },
+  "commercial_control": {
+    "ok": "Revisado, sin incidencias",
+    "cvr": {
+      "target_rate_basis": {
+        "fail": "{missing} de {total} partidas valoradas no tienen precio objetivo y se presupuestan a precio de venta (por ejemplo {sample})",
+        "suggestion": "Introduzca el precio de coste objetivo en estas partidas para que el presupuesto sea el coste exigido a la obra"
+      },
+      "unmapped_cost": {
+        "fail": "{kind} {label} no tiene EDT ni código de coste: comprometido {committed}, real {actual}",
+        "suggestion": "Asigne la línea de pedido, el subcontrato o la factura a un elemento de la EDT para que el CVR pueda ubicarlo"
+      },
+      "wbs_rollup_reconciles": {
+        "fail": "EDT {label}: {field} es {total}, pero sus líneas y sus hijos suman {parts}",
+        "suggestion": "Actualice el informe desde la estructura de costes o revise las líneas asignadas a un elemento EDT fuera del proyecto"
+      }
+    },
+    "procurement": {
+      "line_over_committed": {
+        "fail": "La partida {ordinal} está sobrecomprometida: {committed_qty} de {budget_qty} pedidos, {committed_value} frente a un presupuesto de {budget_value}",
+        "suggestion": "Compruebe si hay un pedido duplicado o registre una modificación o traspaso de presupuesto antes de comprometer más"
+      }
+    },
+    "approval_routes": {
+      "bands_contiguous": {
+        "gap": {
+          "fail": "Los importes desde {low} hasta {high} no llegan a ningún aprobador (paso {step})",
+          "suggestion": "Amplíe una franja vecina o añada un paso para que cada importe tenga aprobador"
+        },
+        "overlap": {
+          "fail": "El paso {step} se solapa con una franja inferior desde {low} hasta {high}; ambos aprobadores firman esos importes",
+          "suggestion": "Haga que cada franja empiece donde termina la anterior, salvo que deban firmar ambos"
+        },
+        "empty": {
+          "fail": "El paso {step} tiene una franja de {low} a {high} que no contiene ningún importe",
+          "suggestion": "Ponga el mínimo por debajo del máximo o deje el máximo vacío para no tener límite"
+        }
+      }
+    },
+    "valuation": {
+      "assessed_within_submitted": {
+        "fail": "Línea {line}: la cantidad evaluada {assessed} supera la presentada {submitted}",
+        "suggestion": "Evalúe como máximo lo presentado y registre el trabajo adicional como modificación"
+      },
+      "certified_within_assessed": {
+        "fail": "Línea {line}: la cantidad certificada {certified} supera la evaluada {assessed}",
+        "suggestion": "Certifique como máximo lo evaluado o vuelva a evaluar la línea"
+      },
+      "cumulative_not_decreasing": {
+        "fail": "Línea {line}: el acumulado {cumulative} es inferior al anterior {prior} sin nota",
+        "suggestion": "Añada una nota que explique la remedición o la corrección"
+      }
+    }
+  },
+  "norm_base": {
+    "code_present": {
+      "fail": "La línea {ordinal} no cita ningún código de norma {base}. Un presupuesto por normas cita una norma en cada línea.",
+      "suggestion": "Introduzca el código de norma en la clasificación {classification} de la línea."
+    },
+    "code_shape": {
+      "fail": "«{code}» en la línea {ordinal} no es un código {base}. Se espera un código como {example}."
+    },
+    "legacy_prefix": {
+      "fail": "«{code}» en la línea {ordinal} usa el prefijo retirado {old}. El código vigente es {new}."
+    },
+    "resource_breakdown": {
+      "fail": "La línea de norma {code} no tiene horas de mano de obra o no tiene categoría media.",
+      "suggestion": "Añada el recurso de mano de obra con sus horas por unidad y la categoría media de la norma."
+    },
+    "grade_range": {
+      "fail": "La categoría {grade} en la línea {ordinal} está fuera de {min} a {max} o no va en pasos de {step}."
+    }
+  },
+  "public_funding": {
+    "markup_cap": {
+      "fail": "{funding}: {markup} es {percent} %, el tope es {cap} % de los costes directos ({source}).",
+      "suggestion": "Reduzca el recargo al tope o indique financiación privada si ningún fondo público paga la obra."
+    },
+    "investor_exact": {
+      "fail": "Presupuesto del cliente con {funding}: {markup} debe ser exactamente {cap} % ({source})."
+    },
+    "material_price_evidence": {
+      "fail": "{funding}: el material {material} en la línea {ordinal} tiene {count} de {required} ofertas de precio y ningún análisis de precios.",
+      "suggestion": "Registre las ofertas de proveedores del material o adjunte el informe de análisis de precios."
+    }
+  },
+  "vat_rate": {
+    "standard_rate": {
+      "fail": "{markup} es {percent} %; el tipo general de IVA en {country} es {rate} %.",
+      "suggestion": "Ponga la línea de impuesto al tipo general o indique en el presupuesto por qué se aplica otro tipo o una exención."
+    }
+  },
+  "survey": {
+    "no_crs": {
+      "fail": "El conjunto de puntos {name} no tiene SRC: declare un EPSG o una red local antes de volúmenes o parcelas.",
+      "suggestion": "Defina el sistema de coordenadas del proyecto y luego indique en qué sistema se midió este archivo."
+    },
+    "crs_unconfirmed": {
+      "fail": "SRC detectado automáticamente (confianza {confidence}); confírmelo antes de usarlo.",
+      "suggestion": "Abra Definir SRC del proyecto y confirme el sistema detectado o elija otro."
+    },
+    "duplicate_point": {
+      "fail": "Identificador de punto {point_id} duplicado con coordenadas distintas.",
+      "suggestion": "Conserve una lectura: elimine el conjunto con la errónea e impórtelo de nuevo."
+    },
+    "traverse_misclosure": {
+      "fail": "La poligonal {name} cierra a 1:{r}, por debajo del mínimo del perfil 1:{min}.",
+      "suggestion": "Busque un error grosero en los tramos, vuelva a observar el tramo más débil o confirme el valor del perfil."
+    },
+    "level_misclosure": {
+      "fail": "El error de cierre de nivelación {f} mm supera k·√km con k = {k} mm.",
+      "suggestion": "Repita la nivelación o compruebe las cotas de los puntos de referencia usados."
+    },
+    "cogo_parallel": {
+      "fail": "Las líneas son paralelas: no hay intersección.",
+      "suggestion": "Revise los rumbos o elija dos líneas que se crucen."
+    },
+    "cogo_two_solutions": {
+      "fail": "La intersección por distancias tiene dos soluciones; elija una.",
+      "suggestion": "Conserve el punto en el lado correcto de la línea base."
+    },
+    "angular_misclosure": {
+      "fail": "El error de cierre angular {a}\" supera {k}\" × √{n}.",
+      "suggestion": "Revise los ángulos en busca de errores groseros, mídalos de nuevo o confirme la clase de precisión."
+    },
+    "level_arithmetic": {
+      "fail": "Libreta de nivelación {name}: falla la comprobación aritmética, ΣEsp − ΣFre = {d} pero última cota − primera = {r}.",
+      "suggestion": "Revise las lecturas y el cálculo de cada fila."
+    },
+    "geoid_missing": {
+      "fail": "El sistema vertical {v} necesita la malla de geoide {g}, que no está instalada; las alturas se mantienen como se midieron.",
+      "suggestion": "Pida al administrador que instale la malla en la carpeta de datos de PROJ, o mantenga las alturas medidas."
+    },
+    "legacy_grid": {
+      "fail": "La cuadrícula {epsg} es un sistema antiguo en {country}; el sistema principal es {p}.",
+      "suggestion": "Manténgala si los planos la usan; el trabajo nuevo suele ir en el sistema principal."
+    },
+    "local_grid_points": {
+      "fail": "Una cuadrícula local necesita al menos 2 puntos comunes.",
+      "suggestion": "Añada puntos conocidos en la cuadrícula de obra y en la nacional."
+    },
+    "local_grid_residual": {
+      "fail": "Residuo de {r} mm en {id}, por encima de {t} mm.",
+      "suggestion": "Revise este punto en ambas listas, o úselo solo como punto de control."
+    },
+    "local_grid_scale": {
+      "fail": "La escala de {s} ppm difiere de 1 en más de {t} ppm; revise las unidades (pies o metros).",
+      "suggestion": "Compruebe que ambas listas de coordenadas usen la misma unidad."
+    },
+    "ground_grid": {
+      "fail": "Las distancias de la hoja de replanteo son de cuadrícula; la diferencia terreno/cuadrícula en {d} m es de {mm} mm.",
+      "suggestion": "Las distancias medidas en obra son de terreno: divida las de cuadrícula por el factor de escala combinado."
+    },
+    "gsi_unit": {
+      "fail": "La palabra GSI {wi} tiene el código de unidad desconocido {u}.",
+      "suggestion": "Exporte el archivo de nuevo en metros o pies."
+    },
+    "foot_definition": {
+      "fail": "El archivo está en pies pero el proyecto usa metros; elija la definición del pie.",
+      "suggestion": "Elija el pie internacional (0,3048 m) o el pie topográfico de EE. UU. (1200/3937 m)."
+    },
+    "raw_skipped": {
+      "fail": "Se omitieron {n} observaciones brutas sin coordenadas reducidas.",
+      "suggestion": "Reduzca las observaciones en la libreta electrónica y exporte coordenadas."
+    },
+    "export_crs": {
+      "fail": "El SRC de exportación {a} difiere del SRC del proyecto {b}; coordenadas transformadas.",
+      "suggestion": "Compruebe que el programa de destino espera el sistema de exportación."
+    },
+    "control_check": {
+      "fail": "Punto de control {id}: la medición de comprobación se desvía {r} mm, más que la tolerancia de {t} mm.",
+      "suggestion": "Vuelva a medir el punto; si se ha movido, no replantee desde él hasta que se restablezca."
+    },
+    "lsq_global_test": {
+      "fail": "La prueba global de mínimos cuadrados no se cumple: sigma0 {s}, suma ponderada de residuos al cuadrado {v} fuera de [{lo}, {hi}].",
+      "suggestion": "Compare las desviaciones típicas a priori con el instrumento usado y busque un error grosero en la observación marcada."
+    },
+    "lsq_outlier": {
+      "fail": "La observación en {obs} tiene un residuo normalizado de {w}, por encima del valor crítico 3,29.",
+      "suggestion": "Revise cómo se anotó la observación o vuelva a medirla antes de aceptar el ajuste."
+    },
+    "code_unknown": {
+      "fail": "El código {code} no está en la biblioteca de códigos ({count} puntos).",
+      "suggestion": "Añada el código a la biblioteca o corrija los códigos de los puntos."
+    },
+    "string_short": {
+      "fail": "La cadena {name} tiene un solo punto, no se dibuja ninguna línea.",
+      "suggestion": "Codifique un segundo punto de la cadena o corrija su número."
+    },
+    "string_short_closed": {
+      "fail": "La cadena {name} está cerrada pero solo tiene {count} puntos.",
+      "suggestion": "Una cadena cerrada necesita al menos tres puntos."
+    },
+    "ring_open": {
+      "fail": "Un polígono dibujado tiene menos de tres vértices distintos.",
+      "suggestion": "Añada vértices o elimine el polígono."
+    },
+    "ring_crosses": {
+      "fail": "Un polígono dibujado se cruza a sí mismo cerca de E {e}, N {n}.",
+      "suggestion": "Mueva o elimine un vértice para que los lados no se crucen."
+    },
+    "code_duplicate": {
+      "fail": "La biblioteca de códigos repite el código {code}.",
+      "suggestion": "Deje una sola entrada por código."
+    }
+  },
+  "volumes": {
+    "no_overlap": {
+      "fail": "Las dos superficies solo se solapan en el {p} % del área: el volumen no tiene sentido.",
+      "suggestion": "Compruebe que ambas superficies están en el mismo sistema de coordenadas y cubren el mismo terreno."
+    },
+    "low_coverage": {
+      "fail": "Solo el {c} % del área tiene datos en ambas superficies (mínimo {min} %).",
+      "suggestion": "Añada puntos donde falte una superficie o reduzca el contorno al área cubierta."
+    },
+    "coarse_scan": {
+      "fail": "Un escaneo grueso (LOA10) alimenta este volumen sin motivo indicado.",
+      "suggestion": "Use un escaneo de precisión topográfica o explique por qué este escaneo basta."
+    },
+    "bank_volume": {
+      "fail": "La cantidad es volumen en banco (en el terreno); no se aplica el factor de esponjamiento.",
+      "suggestion": "Envíe el desmonte esponjado si la partida se mide como material suelto."
+    },
+    "no_ground_class": {
+      "fail": "La nube de puntos no tiene puntos de terreno (clase 2); se usaron todos los puntos para la superficie {code}.",
+      "suggestion": "Clasifique la nube en el software de escaneo, o compruebe que la vegetación y la maquinaria no están en la superficie."
+    },
+    "breakline_missed": {
+      "fail": "{n} segmentos de líneas de quiebre de la superficie {code} no se pudieron conservar como aristas de triángulos.",
+      "suggestion": "Compruebe que las líneas de quiebre no se cruzan entre sí y quedan dentro de la superficie."
+    },
+    "no_factors": {
+      "fail": "No hay factores de esponjamiento ni de compactación para {material}: solo se muestran volúmenes en banco.",
+      "suggestion": "Introduzca los factores de este material según el informe geotécnico."
+    },
+    "pad_ring_open": {
+      "fail": "El contorno de la plataforma {name} no es un anillo cerrado con área.",
+      "suggestion": "Dibuje al menos tres vértices y cierre el anillo."
+    },
+    "pad_self_intersects": {
+      "fail": "El contorno de la plataforma {name} se cruza consigo mismo {n} veces.",
+      "suggestion": "Mueva los vértices para que ningún lado se cruce."
+    },
+    "pad_no_level": {
+      "fail": "La plataforma {name} no tiene cota.",
+      "suggestion": "Introduzca la cota de proyecto de la plataforma en metros."
+    },
+    "pad_batter_open": {
+      "fail": "{n} esquinas del talud de la plataforma {name} no alcanzaron el terreno.",
+      "suggestion": "Amplíe la superficie del terreno alrededor de la plataforma o reduzca el talud."
+    }
+  },
+  "setting_out": {
+    "stake_off": {
+      "fail": "Replanteo {id} desviado {d} mm, tolerancia {t} mm",
+      "suggestion": "Replantee de nuevo el punto y regístrelo, o cree un borrador de NCR."
+    },
+    "record_untraceable": {
+      "fail": "El registro de replanteo {id} no indica instrumento ni puntos de control.",
+      "suggestion": "Indique el instrumento y los puntos de control de la estación."
+    },
+    "sheet": {
+      "title": "Hoja de replanteo",
+      "project": "Proyecto",
+      "crs": "Sistema de coordenadas",
+      "request": "Solicitud",
+      "tolerance": "Tolerancia",
+      "element": "Elemento",
+      "generated": "Generado",
+      "point": "Punto",
+      "design_e": "E de diseño",
+      "design_n": "N de diseño",
+      "design_z": "Z de diseño",
+      "measured_e": "E medido",
+      "measured_n": "N medido",
+      "verdict": "Resultado",
+      "by": "Medido por",
+      "verdict_pass": "Conforme",
+      "verdict_fail": "No conforme",
+      "verdict_open": "Abierto",
+      "verdict_no_tolerance": "Sin perfil",
+      "counts": "Conforme: {passed} · No conforme: {failed} · Abierto: {open}",
+      "findings": "Hallazgos",
+      "no_profile": "Sin perfil, defina uno",
+      "d": "d (mm)",
+      "dz": "dZ (mm)",
+      "scale": "Cuadrícula / terreno",
+      "scale_line": "FEC {csf} (k {k}, h {h} m): {grid} m de cuadrícula = {ground} m de terreno"
+    },
+    "profile_uncovered": {
+      "fail": "El perfil longitudinal no cubre la progresiva {c}.",
+      "suggestion": "Amplíe el perfil o limite la lista de replanteo a su rango."
+    },
+    "spiral_skipped": {
+      "fail": "Falta un parámetro de clotoide; elemento {n} omitido.",
+      "suggestion": "Exporte de nuevo el eje con la longitud de la clotoide y ambos radios."
+    },
+    "stake_unresolved": {
+      "fail": "La estaca {id} no cumple la tolerancia y no tiene ni NCR ni desviación aceptada.",
+      "suggestion": "Cree un borrador de NCR o acepte la desviación indicando el motivo."
+    },
+    "radius_below_min": {
+      "fail": "El radio {r} m en {ip} es menor que el mínimo de {rmin} m para {v} km/h.",
+      "suggestion": "Aumente el radio o reduzca la velocidad de proyecto y anote el motivo."
+    },
+    "curves_overlap": {
+      "fail": "Las curvas {a} y {b} se solapan: necesitan {need} m de una tangente de {have} m.",
+      "suggestion": "Reduzca uno de los radios o mueva un vértice."
+    }
+  },
+  "land_parcels": {
+    "area_mismatch": {
+      "fail": "Parcela {id}: la superficie calculada {a} m2 difiere de la registral {l} m2 más de la tolerancia ({t}).",
+      "suggestion": "Compruebe los puntos del lindero con la nota del registro, o anote por qué difieren las superficies."
+    },
+    "ring_invalid": {
+      "fail": "Parcela {id}: contorno no cerrado o que se corta a sí mismo.",
+      "suggestion": "Corrija los puntos del lindero para que rodeen la parcela una sola vez sin cruzarse."
+    },
+    "zone_not_acquired": {
+      "fail": "La zona de obra se solapa con la parcela {id} aún no adquirida ({area} m2).",
+      "suggestion": "Adquiera la parcela o acuerde el acceso antes de empezar las obras, o mueva la zona de obra."
+    },
+    "overlap": {
+      "fail": "Las parcelas {a} y {b} se solapan {area} m2.",
+      "suggestion": "Corrija el lindero común para que ambas parcelas usen los mismos puntos."
+    },
+    "gap": {
+      "fail": "Hueco de {gap} m entre las parcelas {a} y {b}.",
+      "suggestion": "Haga que ambas parcelas usen los mismos puntos de lindero, o confirme que la franja pertenece a otra parcela."
+    },
+    "id_format": {
+      "fail": "La referencia {id} no sigue el formato {label} (por ejemplo {example}).",
+      "suggestion": "Copie la referencia exactamente como la escribe el registro."
+    },
+    "pdf": {
+      "title": "Relación de parcelas",
+      "project": "Proyecto",
+      "crs": "Sistema de coordenadas",
+      "method": "Método",
+      "method_value": "Superficie a partir de las coordenadas del lindero (fórmula del área de Gauss), redondeada a {decimals} decimales, m2",
+      "printed": "Impreso por",
+      "legal": "Superficie registral (m2)",
+      "computed": "Calculada (m2)",
+      "diff": "Diferencia (m2)",
+      "status": "Estado",
+      "rights": "Derechos",
+      "cost": "Coste",
+      "findings": "Hallazgos",
+      "total": "Total, {count} parcelas",
+      "acquired_of": "Adquiridas {acquired} de {total}",
+      "findings_title": "Hallazgos",
+      "no_findings": "Sin hallazgos.",
+      "disclaimer": "Los propietarios y derechos se muestran tal como constan en este proyecto. Esta relación no es un dictamen jurídico ni una nota del registro.",
+      "status_needed": "Necesaria",
+      "status_negotiating": "En negociación",
+      "status_acquired": "Adquirida",
+      "status_expropriation": "Expropiación"
+    },
+    "subdivision_area": {
+      "fail": "Las áreas de los lotes {a} + {b} difieren de la parcela madre {p} (diferencia {d} m²).",
+      "suggestion": "Revise la línea de corte: los lotes deben sumar la parcela madre."
+    },
+    "corner_rpp": {
+      "fail": "La precisión del vértice {id}, {r} m, supera {limit} m.",
+      "suggestion": "Mida de nuevo el vértice o revise la clase de precisión asignada."
+    },
+    "setback": {
+      "fail": "La huella {f} está a {d} m del lindero {b}; retiro exigido {s} m.",
+      "suggestion": "Revise la posición de la huella frente al retiro exigido."
+    }
+  },
+  "monitoring": {
+    "crossed": {
+      "fail": "Punto {id}: desplazamiento {d} mm o velocidad {r} mm/day superó {level}",
+      "suggestion": "Revise el punto y la estructura, y después confirme la alerta con una nota."
+    },
+    "level": {
+      "ok": "Normal",
+      "alert": "Alerta",
+      "action": "Actuación",
+      "alarm": "Alarma"
+    },
+    "risk": {
+      "title": "Punto de control {id} en {level}",
+      "description": "Desplazamiento {d} mm, velocidad {r} mm/day frente a {profile}. El borrador lo abrió la monitorización: revíselo y asigne un responsable."
+    },
+    "report": {
+      "title": "Informe de alarmas de monitorización",
+      "project": "Proyecto",
+      "crs": "Sistema de coordenadas",
+      "profile": "Perfil de umbrales",
+      "generated": "Generado",
+      "point": "Punto",
+      "baseline": "Referencia (m)",
+      "latest": "Última lectura (m)",
+      "displacement": "Desplazamiento (mm)",
+      "rate": "Velocidad (mm/day)",
+      "level": "Nivel",
+      "acknowledged": "Confirmada",
+      "counts": "Alarma: {alarm} · Actuación: {action} · Alerta: {alert} · Normal: {ok}",
+      "findings": "Hallazgos",
+      "no_profile": "Sin perfil, defina uno",
+      "ack_yes": "Sí",
+      "ack_no": "Sin confirmar"
+    },
+    "forecast": {
+      "fail": "Se prevé que el punto {id} alcance el nivel {level} en {d} días.",
+      "suggestion": "Programe una lectura adicional y revise la tendencia antes de alcanzar el umbral."
+    }
+  },
+  "stockpiles": {
+    "density_assumed": {
+      "fail": "La densidad es supuesta, no medida: las toneladas son tan fiables como esa estimación.",
+      "suggestion": "Pese una muestra o tome la densidad de los albaranes del proveedor."
+    },
+    "variance_high": {
+      "fail": "El levantamiento difiere del stock contable en {v} %, por encima de la tolerancia de {t} %.",
+      "suggestion": "Compruebe la densidad y la superficie base, luego proponga un ajuste y confírmelo si la diferencia es real."
+    }
+  },
+  "mine_survey": {
+    "compliance_outside": {
+      "fail": "El cumplimiento del periodo, {c} %, queda fuera de la banda {lo}-{hi} %.",
+      "suggestion": "Revise el plan y el levantamiento y explique la diferencia en la nota del periodo antes de la certificación."
+    },
+    "truck_differs": {
+      "fail": "Las toneladas por conteo de camiones difieren {v} % de las toneladas levantadas, por encima del control del {t} %.",
+      "suggestion": "Revise la carga útil por viaje y la densidad, y compare de nuevo las dos superficies."
+    },
+    "material_unassigned": {
+      "fail": "Los polígonos de material cubren solo el {p} % de la unidad; el resto no tiene densidad ni toneladas."
+    },
+    "overbreak": {
+      "fail": "La sobreexcavación de la galería del {o} % ({n} perfiles bajo diseño) supera el control del {t} %."
+    },
+    "profile_outside": {
+      "fail": "El perfil en el PK {c} m está fuera del abscisado de diseño de la galería."
+    },
+    "hole_collar": {
+      "fail": "Barreno {id}: el emboquille está a {v} m del diseño, por encima de la tolerancia de {t} m."
+    },
+    "hole_depth": {
+      "fail": "Barreno {id}: la profundidad difiere {v} m del diseño, por encima de la tolerancia de {t} m."
+    }
+  },
+  "hongkong": {
+    "sopo_applicability": {
+      "fail": "Cap. 652 (Security of Payment) cubre este contrato: respuesta en 30 días y pago en 60 días desde la reclamación"
+    },
+    "sopo_private_scope_check": {
+      "fail": "Un contrato privado está cubierto por Cap. 652 solo si es un edificio nuevo u obras que requieren aprobación de la Building Authority: confirme el alcance"
+    },
+    "sopo_response_late": {
+      "fail": "No se notificó respuesta de pago antes del {date}: el importe reclamado está en disputa y puede ir a adjudicación"
+    },
+    "sopo_payment_term_exceeds_60": {
+      "fail": "El plazo de pago de {n} días supera los 60 días que permite Cap. 652"
+    },
+    "sopo_response_term_exceeds_30": {
+      "fail": "El plazo de respuesta de {n} días supera los 30 días que permite Cap. 652"
+    },
+    "sopo_adjudication_window": {
+      "fail": "Ha surgido una disputa de pago: notifique la adjudicación antes del {date}"
+    },
+    "contract_pay_when_paid": {
+      "fail": "Cláusula pay-when-paid: Cap. 652 hace inexigibles los pagos condicionados"
+    },
+    "levy_missing": {
+      "fail": "Las obras superan HK$3,000,000 pero el presupuesto no tiene la tasa CIC (0,5%) o la tasa CWR (0,03%)"
+    },
+    "levy_below_threshold": {
+      "fail": "Las obras no superan HK$3,000,000: no se devengan tasas CIC ni CWR"
+    },
+    "tax_nonzero": {
+      "fail": "Se cobra una línea de IVA o GST, pero Hong Kong no tiene ese impuesto: póngala a cero"
+    },
+    "retention_over_limit": {
+      "fail": "La retención de {x} supera el límite contractual de {limit}"
+    },
+    "pc_sum_no_attendance": {
+      "fail": "Una suma prime cost no tiene partidas de beneficio y asistencia"
+    },
+    "index_attribution": {
+      "fail": "El índice de precios ArchSD no indica su fuente: cite al Architectural Services Department"
+    }
+  },
+  "gaeb_exchange": {
+    "item_description_not_empty": {
+      "fail": "La partida {ordinal} no tiene texto",
+      "suggestion": "Dé a la partida un texto breve; el destinatario lee el presupuesto por él"
+    },
+    "unit_specified_per_item": {
+      "fail": "La partida {ordinal} no tiene unidad",
+      "suggestion": "Indique la unidad de la partida (m, m2, m3, ud, ...)"
+    },
+    "quantity_present_x83": {
+      "fail": "La partida {ordinal} no tiene cantidad",
+      "suggestion": "Indique la cantidad que los licitadores deben valorar"
+    },
+    "unit_price_present_x84": {
+      "fail": "La partida {ordinal} no tiene precio unitario",
+      "suggestion": "Valore todas las partidas antes de enviar el archivo"
+    },
+    "total_price_calculated_correctly": {
+      "fail": "Partida {ordinal}: el importe {total} no es cantidad x precio unitario ({expected})",
+      "suggestion": "Vuelva a calcular el importe de la partida"
+    },
+    "lv_numbering_consistent": {
+      "fail": "El número de partida {ordinal} se usa más de una vez",
+      "suggestion": "Dé a cada partida su propio número"
+    },
+    "oz_format_valid": {
+      "fail": "El número '{ordinal}' no encaja en un número de partida GAEB",
+      "suggestion": "Use como máximo cinco niveles de hasta 14 letras o cifras, p. ej. 01.02.0030"
+    },
+    "currency_element_present": {
+      "fail": "El intercambio no indica moneda",
+      "suggestion": "Defina la moneda del proyecto para que el archivo la indique"
+    },
+    "xml_schema_valid": {
+      "fail": "El archivo no es GAEB DA XML 3.3 válido ({reason})",
+      "suggestion": "Vuelva a exportar el archivo desde el programa de origen como GAEB DA XML 3.3"
+    },
+    "phase_structure_valid": {
+      "fail": "El archivo {phase} no tiene la estructura de su fase: {problems}",
+      "suggestion": "Compruebe que el archivo es de la fase correcta y está completo"
+    },
+    "bidder_info_present_x84": {
+      "fail": "El archivo no indica el licitador",
+      "suggestion": "Introduzca el nombre de la empresa en los datos del licitador del archivo"
+    }
+  },
+  "tender": {
+    "recipient_outside_radius": {
+      "fail": "La empresa está a {distance} km de la obra, fuera del radio de búsqueda de {radius} km",
+      "suggestion": "Mantenga la empresa si trabaja en esta zona, o amplíe el radio."
+    }
+  },
+  "de": {
+    "payment_discount_unagreed": {
+      "fail": "Descuento por pronto pago de {discount} aplicado pero no pactado en el contrato (VOB/B 16 (5) 2)",
+      "suggestion": "Registre la tasa y los días del descuento en el subcontrato, o pague sin descuento."
+    },
+    "retention_over_vob_cap": {
+      "fail": "Retención del {rate}% por pago superior al {maximum}% (VOB/B 17 (6) 1)",
+      "suggestion": "Reduzca la retención por pago al máximo de VOB/B."
+    }
+  },
+  "bundle": {
+    "project_share_missing": {
+      "fail": "La partida {code} no tiene cuota para el proyecto {project}; el coste no se puede repartir.",
+      "suggestion": "Indique la cantidad del proyecto, o 0 si no toma nada de esta partida."
+    },
+    "share_sum_mismatch": {
+      "fail": "Las cuotas de la partida {code} suman {sum}; la cantidad de la partida es {qty}.",
+      "suggestion": "Corrija las cuotas o la cantidad hasta que coincidan exactamente."
+    },
+    "share_cost_line_missing": {
+      "fail": "La cuota de {project} en la partida {code} no tiene línea de coste; no aparecerá en el informe de costes.",
+      "suggestion": "Elija la línea de coste del proyecto para esta cuota."
+    },
+    "entity_missing": {
+      "fail": "El proyecto {project} no tiene entidad jurídica; su contrato no puede nombrar al comprador.",
+      "suggestion": "Asigne el proyecto a una empresa del grupo en la configuración del proyecto."
+    },
+    "project_over_budget": {
+      "fail": "{project}: la adjudicación {net} supera el presupuesto {budget} en {delta}.",
+      "suggestion": "Revise el presupuesto del proyecto o acuerde el exceso antes de adjudicar."
+    },
+    "award_split_unreconciled": {
+      "fail": "Las cuotas de los proyectos suman {sum}; la adjudicación es {total}.",
+      "suggestion": "Recalcule el reparto; el céntimo de redondeo va al proyecto mayor."
+    },
+    "calloff_project_not_in_bundle": {
+      "fail": "El proyecto {project} no forma parte de esta compra agrupada.",
+      "suggestion": "Haga pedidos solo para proyectos de la compra agrupada."
+    },
+    "calloff_over_share": {
+      "fail": "{project} ha pedido {used} de {share} {unit} en la partida {code}.",
+      "suggestion": "Aumente la cuota del proyecto o acuerde antes la cantidad adicional."
+    },
+    "bidder_blocked": {
+      "fail": "{vendor} está bloqueado en el directorio de subcontratistas y no se le puede adjudicar.",
+      "suggestion": "Levante el bloqueo en el directorio o adjudique a otra empresa."
+    }
+  },
+  "pointcloud": {
+    "out_of_tolerance": {
+      "fail": "El {share} % de los puntos del escaneo sobre {surface} queda fuera de la tolerancia de ±{tol} mm; el límite es {limit} %.",
+      "suggestion": "Abra el mapa de calor, revise en obra las zonas rojas y azules y corríjalas o vuelva a levantarlas antes de usar la cantidad."
+    },
+    "low_coverage": {
+      "fail": "El escaneo cubre el {share} % de la superficie de proyecto {surface}; se espera al menos el {floor} %.",
+      "suggestion": "Escanee las zonas que faltan o lea las estadísticas solo para la parte escaneada."
+    },
+    "no_overlap": {
+      "fail": "Ningún punto del escaneo queda sobre la superficie de proyecto {surface}.",
+      "suggestion": "Compruebe que el escaneo y el proyecto están en el mismo sistema de coordenadas y que la superficie elegida es la correcta."
+    }
+  },
+  "pointcloud_report": {
+    "title": "Escaneo frente a proyecto",
+    "scan": "Escaneo",
+    "design": "Superficie de proyecto",
+    "tolerance": "Tolerancia",
+    "points": "Puntos comparados / leídos",
+    "mean": "Desviación media",
+    "rms": "Media cuadrática",
+    "p95": "P95 de la desviación absoluta",
+    "within": "Dentro de tolerancia",
+    "high": "Por encima del proyecto",
+    "low": "Por debajo del proyecto",
+    "coverage": "Área de proyecto cubierta",
+    "findings": "Hallazgos",
+    "map": "Mapa de desviaciones (peor celda por bloque)"
+  },
+  "design": {
+    "estimate_unpriced": {
+      "fail": "La partida '{position}' no tiene precio unitario, por lo que el presupuesto de diseño la deja fuera.",
+      "suggestion": "Introduzca un precio unitario o elija una partida de costes para esta posición."
+    },
+    "revision_awaiting_decision": {
+      "fail": "La revisión del modelo {number} lleva {days} días esperando aceptación.",
+      "suggestion": "Acepte o rechace la revisión para que el presupuesto siga el modelo actual."
+    },
+    "estimate_quantity_missing": {
+      "fail": "La partida '{position}' no tiene cantidad del modelo, o algunos de sus elementos no tienen cantidad medida.",
+      "suggestion": "Compruebe que los elementos seleccionados tienen la cantidad medida o introduzca la cantidad a mano."
+    },
+    "brief_plausible": {
+      "unknown_type": "El tipo de edificio '{value}' no es conocido.",
+      "gfa_invalid": "La superficie construida debe ser un número positivo.",
+      "storeys_invalid": "El número de plantas debe ser un entero de al menos 1.",
+      "storeys_over_type_max": "Este tipo de edificio se proyecta con un máximo de {max} plantas.",
+      "quality_invalid": "La calidad debe ser económica, estándar o alta.",
+      "height_over_limit": "Las plantas alcanzan {height} m, por encima del límite de {limit} m.",
+      "clear_height_below_minimum": "La altura libre de {clear} m está por debajo del mínimo del país, {minimum} m.",
+      "storey_too_small": "Cada planta tendría {footprint} m2, por debajo del mínimo de {minimum} m2.",
+      "footprint_over_plot": "La huella de {footprint} m2 es mayor que la parcela de {plot} m2.",
+      "fx_invalid": "El tipo de cambio debe ser un número positivo.",
+      "source_missing": "Ninguna fuente da '{field}' para este tipo de edificio; indíquelo en el programa.",
+      "wwr_invalid": "La proporción de ventanas debe estar entre 0 y 1.",
+      "value_invalid": "'{field}' debe ser un número positivo en un rango plausible."
+    }
+  },
+  "bim_link": {
+    "elements_unlinked": {
+      "fail": "Modelo {model}: {count} elementos del tipo {element_type} no están vinculados a ninguna partida del presupuesto.",
+      "suggestion": "Vincule los elementos en el visor BIM o asigne a la partida una unidad que el modelo mida (m, m2, m3, kg, unidades)."
+    },
+    "position_no_elements": {
+      "fail": "La partida {ordinal} está asociada al modelo {model}, pero ningún elemento de ese modelo está vinculado a ella.",
+      "suggestion": "Vincule los elementos en el visor BIM o asigne a la partida una unidad que el modelo mida (m, m2, m3, kg, unidades)."
+    },
+    "unit_no_quantity": {
+      "fail": "La partida {ordinal} en {unit} no recibe cantidad de sus {count} elementos vinculados: el modelo no tiene valor de esa dimensión para ellos.",
+      "suggestion": "Vincule los elementos en el visor BIM o asigne a la partida una unidad que el modelo mida (m, m2, m3, kg, unidades)."
+    },
+    "suggestion": "Vincule los elementos en el visor BIM o asigne a la partida una unidad que el modelo mida (m, m2, m3, kg, unidades)."
+  },
+  "cost_types": {
+    "position_unsplit": {
+      "fail": "{line} no tiene recursos, así que todo su presupuesto fue a Otros",
+      "suggestion": "Añada los recursos de la partida o mueva el importe al tipo de coste correcto"
+    },
+    "resources_unpriced": {
+      "fail": "{line} tiene recursos con precio en una moneda sin tipo de cambio a la moneda del proyecto, así que no participaron en el reparto: {resources}",
+      "suggestion": "Añada el tipo de cambio en la configuración de moneda del proyecto y vuelva a generar el presupuesto"
+    },
+    "unknown_type": {
+      "fail": "{line} tiene la categoría \"{category}\", que no es un tipo de coste",
+      "suggestion": "Asigne a la línea mano de obra, material, equipo, subcontrato u otros"
+    }
+  },
+  "invoice_posting": {
+    "within_commitment": {
+      "fail": "La factura {invoice} supera en {excess} los {remaining} aún pendientes en {commitment}",
+      "suggestion": "Apruebe una orden de cambio que aumente el compromiso o corrija el importe de la factura"
+    },
+    "commitment_currency": {
+      "fail": "La factura {invoice} está en {invoice_currency}, pero {commitment} está en {commitment_currency}",
+      "suggestion": "Registre la factura en la moneda de su pedido o subcontrato"
+    },
+    "commitment_retention": {
+      "fail": "La factura {invoice} retiene {retention}, menos que la retención de {expected} acordada en {commitment} ({percent}%)",
+      "suggestion": "Retenga lo acordado o indique por qué no se aplica"
+    },
+    "duplicate_number": {
+      "fail": "El número de factura {invoice} de este proveedor ya se ha registrado",
+      "fail_other_project": "El número de factura {invoice} de este proveedor ya se ha registrado en otro proyecto",
+      "suggestion": "Abra la factura anterior; cancele esta si es el mismo documento"
+    },
+    "possible_duplicate": {
+      "fail": "La factura {invoice} tiene el mismo proveedor, importe ({amount}) y fecha ({on}) que la factura {other}",
+      "suggestion": "Compruebe que no sea la misma factura registrada dos veces con otro número"
+    },
+    "payment_date_before_invoice": {
+      "fail": "El pago está programado para el {scheduled}, antes de la fecha de la factura {invoice_date}",
+      "suggestion": "Programe el pago en la fecha de la factura o después"
+    },
+    "unallocated_change_order": {
+      "fail": "Órdenes de cambio no contadas en {commitment} hasta asignarlas: {count}",
+      "suggestion": "Asigne esta orden de cambio: indique la parte de cada pedido o subcontrato afectado"
+    },
+    "po_line_within_balance": {
+      "fail": "La línea {line} de la factura {invoice} supera en {excess} su saldo por ejecutar de {balance}",
+      "suggestion": "Apruebe una orden de cambio que cubra el exceso, o corrija el importe de la línea"
+    }
+  },
+  "invoice_release": {
+    "overdue_unreleased": {
+      "fail": "La factura {invoice} debía pagarse el {scheduled} y no se ha pasado a contabilidad",
+      "suggestion": "Inclúyala en una exportación contable, o mueva la fecha de pago programada"
+    }
+  },
+  "co_allocation": {
+    "sum": {
+      "fail": "La asignación de la orden de cambio {code} suma {allocated}, no su importe de {amount}",
+      "suggestion": "Ajuste la asignación para que sume el importe de la orden de cambio"
+    },
+    "missing": {
+      "fail": "La orden de cambio {code} afecta a {count} compromisos y no está asignada",
+      "suggestion": "Asigne esta orden de cambio: indique el importe de cada pedido o subcontrato"
+    }
+  },
+  "boq_quantity_link": {
+    "inherit_missing_variables": {
+      "fail": "Partida {ordinal}: a {left_out} de {total} elementos de la sección superior les falta {variables}, por lo que quedan fuera de su cantidad",
+      "suggestion": "Añada la propiedad a los elementos del modelo o imponga un valor para la variable en la fórmula de la partida"
+    },
+    "inherit_ancestor_without_elements": {
+      "fail": "La partida {ordinal} toma su cantidad de la sección superior, pero ninguna sección por encima sigue vinculada a elementos del modelo",
+      "suggestion": "Vuelva a vincular la sección a elementos del modelo, o asigne a la partida elementos propios o una cantidad manual"
     }
   }
 }

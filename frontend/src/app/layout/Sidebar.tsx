@@ -93,11 +93,14 @@ import { useAppearanceStore } from '@/stores/useAppearanceStore';
 import { sectionTone, useMenuIcon } from './menuIcons';
 import { applyOrder, modeItems } from './menuLayout';
 import { useMenuLayoutStore } from './useMenuLayoutStore';
+import { SidebarLayoutsPanel } from './SidebarLayoutsPanel';
+import type { SidebarLayoutData } from './sidebarLayouts';
 import { suggestMenuChanges } from './menuUsage';
 import { NavItemBadge } from './NavItemBadge';
 import { MenuModeBar, MenuSuggestionCard, RailFlyoutGroup } from './MenuModeBar';
 import { MenuOrganizer } from './MenuOrganizer';
 import { chordForRoute, chordKey, chordRoutes, gChordPref } from '@/shared/lib/gChords';
+import { publicAsset } from '@/shared/lib/publicAsset';
 
 // The picker carries the curated icon catalogue; both load on first use.
 const MenuIconPicker = lazy(() => import('./MenuIconPicker'));
@@ -283,15 +286,20 @@ export const ROUTE_BACKEND_MODULE: Record<string, string | readonly string[]> = 
   // Commercial
   '/crm': 'oe_crm',
   '/contracts': 'oe_contracts',
+  '/framework-agreements': 'oe_framework_agreements',
+  '/central-purchasing': 'oe_central_purchasing',
   '/payment-clock': 'oe_payment_clock',
   '/tax-withholding': 'oe_tax_withholding',
+  '/china-tax': 'oe_china_pack',
   '/einvoice-clearance': 'oe_einvoice_clearance',
   '/cost-match': 'oe_cost_match',
   '/full-evm': 'oe_full_evm',
   '/fx': 'oe_fx',
   '/subcontractors': 'oe_subcontractors',
   '/bid-management': 'oe_bid_management',
+  '/tenders': 'oe_bid_management',
   '/win-loss': 'oe_win_loss',
+  '/estimate-archive': 'oe_estimate_archive',
   '/tendering': 'oe_tendering',
   '/quotes': 'oe_quote_capture',
   '/variations': 'oe_variations',
@@ -305,6 +313,14 @@ export const ROUTE_BACKEND_MODULE: Record<string, string | readonly string[]> = 
   '/leasing': 'oe_leasing',
   '/measurement-book': 'oe_measurement_book',
   '/service-charges': 'oe_service_charges',
+  // Design
+  '/design/overview': 'oe_design',
+  '/design/editor': 'oe_design',
+  '/design/brief': 'oe_design',
+  '/design/revisions': 'oe_design',
+  '/design/acceptance': 'oe_design',
+  '/design/estimate': 'oe_design',
+  '/design/start': 'oe_design',
   // Planning
   '/schedule': 'oe_schedule',
   '/schedule-advanced': 'oe_schedule_advanced',
@@ -394,6 +410,45 @@ export const ROUTE_BACKEND_MODULE: Record<string, string | readonly string[]> = 
   '/funding': 'oe_funding',
   '/rebar-schedule': 'oe_rebar_schedule',
   '/value': 'oe_value',
+  // Optional modules a pack focus leaves off (no row used to be tied to them, so the focus never hid them).
+  '/ai-estimate': 'oe_ai_estimator',
+  '/ai-estimator': 'oe_ai_estimator',
+  '/estimate-copilot': 'oe_ai_estimator',
+  '/allowances': 'oe_allowances',
+  '/assets': 'oe_assets',
+  '/bcf': 'oe_bcf',
+  '/benchmarks': 'oe_cost_benchmarks',
+  '/cases': 'oe_cases',
+  '/change-intelligence': 'oe_change_intelligence',
+  '/claims-evidence': 'oe_claims_evidence',
+  '/compliance/builder': 'oe_compliance',
+  '/connectors': 'oe_connectors',
+  '/cost-explorer': 'oe_cost_explorer',
+  '/cutting': 'oe_cutting',
+  '/drawing-compare': 'oe_drawing_compare',
+  '/estimate-basis': 'oe_estimate_basis',
+  '/labor-rates': 'oe_labor_rates',
+  '/match-elements': 'oe_match_elements',
+  '/methodologies': 'oe_methodology',
+  '/module-builder': 'oe_module_builder',
+  '/norm-expansion': 'oe_norm_expansion',
+  '/phone-log': 'oe_phonelog',
+  '/plan-room': 'oe_plan_room',
+  '/pointcloud': 'oe_pointcloud',
+  '/portfolio/capacity': 'oe_portfolio',
+  '/portfolio/leveling': 'oe_portfolio',
+  '/portfolio/guarantees/register': 'oe_guarantees',
+  '/price-index': 'oe_price_index',
+  '/property-dev/dashboards': 'oe_property_dev',
+  '/property-dev/settings/document-templates': 'oe_property_dev',
+  '/property-dev/settings/house-types': 'oe_property_dev',
+  '/reconciliation': 'oe_reconciliation',
+  '/resource-summary': 'oe_resource_summary',
+  '/rfq-bidding': 'oe_rfq_bidding',
+  '/rom-estimate': 'oe_rom_estimate',
+  '/waste-factors': 'oe_waste_factors',
+  '/workflows': 'oe_enterprise_workflows',
+  '/admin/legal-entities': 'oe_legal_entities',
 };
 
 // localStorage key for collapsed state
@@ -813,6 +868,38 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
     setEditingHiddenGroups([]);
   }, [editingHidden, editingHiddenGroups, setHiddenModules, setHiddenGroups]);
 
+  // Named layouts: what "Save current" captures (the Edit-menu working copy
+  // while editing) and what switching to one writes back.
+  const layoutSnapshot = useMemo<SidebarLayoutData>(
+    () => ({
+      hiddenModules: editMode ? editingHidden : hiddenModules,
+      hiddenGroups: editMode ? editingHiddenGroups : hiddenGroups,
+      pinned,
+      menu: {
+        order: menuLayout.order,
+        groupOrder: menuLayout.groupOrder,
+        userGroups: menuLayout.userGroups,
+        modes: menuLayout.modes,
+        activeMode: menuLayout.activeMode,
+      },
+      viewMode: isAdvanced ? 'advanced' : 'simple',
+    }),
+    [editMode, editingHidden, editingHiddenGroups, hiddenModules, hiddenGroups, pinned, menuLayout, isAdvanced],
+  );
+
+  const applyLayout = useCallback(
+    (data: SidebarLayoutData) => {
+      setHiddenModules(data.hiddenModules);
+      setHiddenGroups(data.hiddenGroups);
+      setEditingHidden(data.hiddenModules);
+      setEditingHiddenGroups(data.hiddenGroups);
+      setPinned(data.pinned.slice(0, MAX_PINNED));
+      dispatchMenu({ type: 'replace', menu: data.menu });
+      useViewModeStore.getState().setMode(data.viewMode);
+    },
+    [setHiddenModules, setHiddenGroups, dispatchMenu],
+  );
+
   const toggleItemHidden = useCallback((route: string) => {
     setEditingHidden((prev) =>
       prev.includes(route) ? prev.filter((r) => r !== route) : [...prev, route],
@@ -1158,7 +1245,8 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
         to: runtimeModuleRoute(e.module),
         icon: RUNTIME_MODULE_ICONS[e.icon] ?? RUNTIME_MODULE_ICONS.package!,
       }));
-    return [...group.items, ...dynamicItems, ...runtimeItems];
+    const rows = [...group.items, ...dynamicItems, ...runtimeItems];
+    return rows.length === 0 && group.emptyItem ? [group.emptyItem] : rows;
   };
 
   // The gates every row passes whatever the mode: module-enabled, admin and
@@ -1281,8 +1369,12 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
   // Edit mode opens "More modules" so a row hidden in there can be found and
   // switched back on.
   const moreExpanded = moreOpen || editMode;
+  // Switched on by the person (Design): stays in view next to a workspace or work mode.
+  const groupsOnScreen = !(workspaceActive || modeActive)
+    ? loopGroups
+    : loopGroups.filter((group) => group.keepInView || moreExpanded);
   const moreCount = workspaceActive || modeActive
-    ? loopGroups.reduce((sum, group) => sum + visibleGroupItems(group).length, 0)
+    ? loopGroups.filter((group) => !group.keepInView).reduce((sum, group) => sum + visibleGroupItems(group).length, 0)
     : 0;
 
   // Local usage counts feed the suggestion card; nothing changes until Accept.
@@ -1786,7 +1878,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             reordering. Each row is only annotated: needed → sequence
             number; not needed → smaller + greyed; unconstrained → as
             default. Focus OFF / no profile → every row is default. */}
-        {(!(workspaceActive || modeActive) || moreExpanded) && loopGroups.map((group) => {
+        {groupsOnScreen.map((group) => {
           const visibleItems = visibleGroupItems(group);
 
           // Skip group if no visible items. In normal mode this means
@@ -1831,6 +1923,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
               isCollapsed={isCollapsed}
               onToggle={() => toggleGroup(group.id)}
               iconified={iconified}
+              brand={group.brand}
               editMode={editMode}
               isGroupHidden={editingHiddenGroups.includes(group.id)}
               onToggleGroupHidden={() => toggleGroupHidden(group.id)}
@@ -2098,6 +2191,8 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
           </div>
         )}
 
+        {!iconified && editMode && <SidebarLayoutsPanel current={layoutSnapshot} onApply={applyLayout} />}
+
         {/* Update notification — compact clickable card in the sidebar; the
             whole card opens a full-screen modal with highlights + install
             commands when the user clicks it. In icon-only mode the card is
@@ -2334,6 +2429,24 @@ function RowIconMenu({
   );
 }
 
+// The Learn card's frame and padding in the product colour: the section reads as its own product.
+const BRAND_TINT = clsx(
+  'rounded-xl p-1.5 border border-[color-mix(in_srgb,var(--oe-brand-design)_15%,transparent)]',
+  'bg-gradient-to-br from-[color-mix(in_srgb,var(--oe-brand-design)_7%,transparent)] via-[color-mix(in_srgb,var(--oe-brand-design)_3%,transparent)] to-transparent',
+  'dark:border-[color-mix(in_srgb,var(--oe-brand-design)_25%,transparent)] dark:from-[color-mix(in_srgb,var(--oe-brand-design)_14%,transparent)]',
+);
+
+/** The product's mark from the unmodified brand-kit SVGs, light or dark with the theme. */
+function BrandMark({ brand }: { brand: 'design' }) {
+  const src = (tone: 'light' | 'dark') => publicAsset(`/brand/${brand}/${brand}-mark-${tone}.svg`);
+  return (
+    <span className="relative inline-block h-4 w-4 shrink-0" aria-hidden>
+      <img src={src('light')} alt="" draggable={false} className="block h-full w-full dark:hidden" />
+      <img src={src('dark')} alt="" draggable={false} className="hidden h-full w-full dark:block" />
+    </span>
+  );
+}
+
 function NavGroupSection({
   label,
   description,
@@ -2344,9 +2457,12 @@ function NavGroupSection({
   editMode,
   isGroupHidden,
   onToggleGroupHidden,
+  brand,
 }: {
   label: string;
   description?: string;
+  /** Product group: its brand mark replaces the dot and the section sits on a light tint of the brand colour. */
+  brand?: 'design';
   isCollapsed: boolean;
   onToggle: () => void;
   children: React.ReactNode;
@@ -2380,7 +2496,7 @@ function NavGroupSection({
   }
   if (headers === 'divider' || headers === 'none') {
     return (
-      <div className={clsx('oe-nav-group mt-3 mb-0.5', editMode && isGroupHidden && 'opacity-50')}>
+      <div className={clsx('oe-nav-group mt-3 mb-0.5', brand && BRAND_TINT, editMode && isGroupHidden && 'opacity-50')}>
         <div className="mb-0.5 flex items-center gap-0.5">
           <button
             onClick={onToggle}
@@ -2396,6 +2512,7 @@ function NavGroupSection({
               'transition-colors duration-150',
             )}
           >
+            {brand && <BrandMark brand={brand} />}
             {/* Sentence case as written: CSS uppercase maps the Turkish i wrongly. */}
             <span className="max-w-[75%] truncate text-2xs font-medium text-content-tertiary group-hover:text-content-secondary">
               {label}
@@ -2437,7 +2554,7 @@ function NavGroupSection({
   // keyboard focus shows a clean ring without bleeding outside the
   // padded box.
   return (
-    <div className={clsx('oe-nav-group mt-3 mb-0.5', editMode && isGroupHidden && 'opacity-50')}>
+    <div className={clsx('oe-nav-group mt-3 mb-0.5', brand && BRAND_TINT, editMode && isGroupHidden && 'opacity-50')}>
       {/* Header row — the collapse toggle plus, in Edit-menu mode, a
           section-level Eye / EyeOff control. Kept as sibling buttons (not
           nested) so both stay valid, focusable controls. */}
@@ -2461,7 +2578,7 @@ function NavGroupSection({
         <span className="flex items-center gap-1.5 min-w-0">
           {/* Small leading dot — provides a calm visual rhythm down the
               sidebar so users can pick out group starts at a glance. */}
-          <span
+          {brand ? <BrandMark brand={brand} /> : <span
             className={clsx(
               'h-1 w-1 rounded-full shrink-0 transition-colors duration-150',
               isCollapsed
@@ -2469,7 +2586,7 @@ function NavGroupSection({
                 : 'bg-oe-blue/55 group-hover:bg-oe-blue',
             )}
             aria-hidden
-          />
+          />}
           <span className="text-2xs font-semibold uppercase tracking-wider text-content-tertiary group-hover:text-content-secondary transition-colors truncate">
             {label}
           </span>

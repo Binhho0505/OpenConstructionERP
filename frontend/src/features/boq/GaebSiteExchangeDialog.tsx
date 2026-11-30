@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { AlertTriangle, CheckCircle2, Download, FileUp, Loader2, Ruler, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileUp, Loader2, Ruler, X, Upload } from 'lucide-react';
 import { Badge, Button } from '@/shared/ui';
 import { fmtList, fmtNumber } from '@/shared/lib/formatters';
 import { useToastStore } from '@/stores/useToastStore';
@@ -25,6 +25,7 @@ import {
   type X31Preview,
   type X89CheckReport,
 } from './gaebSiteExchangeApi';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 export type GaebSiteTab = 'x31_import' | 'x31_export' | 'x89_check';
 
@@ -310,6 +311,7 @@ export function GaebSiteExchangeDialog({
     }
   }, [boqId, basis, boqName, addToast, t]);
 
+  const dismiss = useDismiss({ onClose, enabled: open });
   if (!open) return null;
 
   const tabs: { id: GaebSiteTab; label: string }[] = [
@@ -319,7 +321,7 @@ export function GaebSiteExchangeDialog({
   ];
 
   return (
-    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+    <div {...dismiss} className="fixed inset-0 z-modal flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -625,7 +627,7 @@ export function GaebSiteExchangeDialog({
               <Button
                 variant="primary"
                 size="sm"
-                icon={<Download size={14} />}
+                icon={<Upload size={14} />}
                 onClick={() => void handleExport()}
                 disabled={busy}
               >

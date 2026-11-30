@@ -12,6 +12,7 @@ Tables:
     oe_boq_quantity_link - live model→position quantity binding
     oe_boq_template - user-owned editable estimate templates
     oe_boq_exchange_report - what an import or export did not carry across
+    oe_boq_exchange_source - the original file a bill was imported from (exchange_source_models)
 """
 
 import uuid
@@ -706,6 +707,19 @@ class QuantityLink(Base):
     # The arithmetic expression evaluated per element in 'formula' mode
     # (e.g. ``area_m2 * 0.5``). NULL in 'field' mode.
     formula: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # ── Issue #592: lines of a BIM-linked section ("ouvrage") ────────────
+    # 'own' reads ``element_stable_ids``; 'inherit' reads the elements of the
+    # nearest ancestor section linked to the model, at compute time, so an
+    # element linked to the section later reaches every line on refresh.
+    element_source: Mapped[str] = mapped_column(String(16), nullable=False, default="own", server_default="own")
+    # Formula variables imposed by the estimator ({"height": "3"}); they win
+    # over the element's own value on every element. Decimal strings.
+    variable_overrides: Mapped[dict] = mapped_column(  # type: ignore[assignment]
+        JSON,
+        nullable=False,
+        default=dict,
+        server_default="{}",
+    )
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active", server_default="active")
     source_model_version: Mapped[str | None] = mapped_column(String(20), nullable=True)
     last_applied_quantity: Mapped[str | None] = mapped_column(String(50), nullable=True)
@@ -795,6 +809,7 @@ class BOQExchangeReport(Base):
 # (``oe_boq_change_flag``) is registered the same way.
 from app.modules.boq.change_review_models import BOQChangeFlag  # noqa: E402,F401
 from app.modules.boq.copilot_models import PositionCopilotMessage  # noqa: E402,F401
+from app.modules.boq.exchange_source_models import BOQExchangeSource  # noqa: E402,F401
 
 
 class BOQTemplate(Base):

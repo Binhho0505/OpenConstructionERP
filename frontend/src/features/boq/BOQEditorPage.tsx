@@ -3,10 +3,11 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useNormBaseColumns } from '@/features/norm-pricing/useNormBaseColumns';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useUnitsSystem } from '@/features/market/api';
 // lucide-react icons used by sub-components (BOQToolbar, BOQGrid, etc.) — none needed directly here
-import { Database, Download, ExternalLink, X, Sparkles, AlertTriangle as WarnTriangle, Lock, Copy, Wallet, Keyboard, GitCompare, RefreshCw, ShieldCheck, FlaskConical, Send, Percent, CheckCircle, ArrowLeft, LayoutList, SlidersHorizontal, LayoutTemplate } from 'lucide-react';
+import { Database, Download, ExternalLink, X, Sparkles, AlertTriangle as WarnTriangle, Lock, Copy, Wallet, Keyboard, GitCompare, RefreshCw, ShieldCheck, FlaskConical, Send, Percent, CheckCircle, ArrowLeft, LayoutList, SlidersHorizontal, LayoutTemplate, Layers } from 'lucide-react';
 import { Button, Badge, Breadcrumb, ModuleHelpButton, ModuleGuideButton, ConfirmDialog, DismissibleInfo, IntroRichText, PageHeader } from '@/shared/ui';
 import { useConfirm } from '@/shared/hooks/useConfirm';
 import { useProgressStore } from '@/shared/ui/GlobalProgress';
@@ -17,7 +18,7 @@ import {
   mayStillBeRunning,
   VECTOR_READY_MIN_COUNT,
 } from '@/features/costs/vectorIndex';
-import { toNum } from '@/shared/lib/money';
+import { formatCurrency, toNum } from '@/shared/lib/money';
 import { useToastStore } from '@/stores/useToastStore';
 import { useRecentStore } from '@/stores/useRecentStore';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -27,9 +28,11 @@ import { useBIMLinkSelectionStore } from '@/stores/useBIMLinkSelectionStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { usePreferencesStore, useNumberLocale } from '@/stores/usePreferencesStore';
 import { useDisplayQuantity } from '@/shared/hooks/useDisplayQuantity';
+import { orderAfterLineMove, orderAfterSectionMove, siblingDropTarget } from './boqReorder';
 import {
   boqApi,
   billDirectCost,
+  billTaxInclusiveCost,
   exportablePositions,
   groupPositionsIntoSections,
   isEmptyPosition,
@@ -67,7 +70,7 @@ import { AISmartPanel } from './AISmartPanel';
 import { AIPositionCopilot } from './AIPositionCopilot';
 // ClassificationPicker used in sub-components
 // import { ClassificationPicker } from './ClassificationPicker';
-import { VersionHistoryDrawer } from './VersionHistoryDrawer';
+import { VersionHistoryDrawer, type VersionHistoryTab } from './VersionHistoryDrawer';
 import { ModelLinkPanel } from './ModelLinkPanel';
 import { ModelLinkReviewPanel } from './ModelLinkReviewPanel';
 import { ChangeReviewButton, ChangeReviewPanel, type ChangeReviewTab } from './ChangeReviewPanel';
@@ -83,6 +86,7 @@ import { CostAllocationDrawer } from './CostAllocationDrawer';
 import { DrawingRefsDrawer } from './DrawingRefsDrawer';
 import { drawingRefViewerUrl, isOnOutdatedDrawing, useBoqDrawingRefs, type DrawingRef } from './drawingRefsApi';
 import { PdfCompareDrawer } from '@/features/takeoff/PdfCompareDrawer';
+import { SealAsBasisAction } from '@/features/estimate-archive/SealedEstimateEntry';
 import { takeoffApi } from '@/features/takeoff/api';
 import { CostAllocationCoverageBar, CostAllocationCoverageError } from './CostAllocationCoverage';
 import { PositionProcurementDrawer } from '@/features/procurement/PositionProcurementDrawer';
@@ -95,6 +99,7 @@ import { changeKindLabel } from '@/features/variations/VariationSourcePicker';
 import { SensitivityChart } from './SensitivityChart';
 import { CostRiskPanel } from './CostRiskPanel';
 import { MarkupPanel } from './MarkupPanel';
+import { levyAdjusted } from './markupLevy';
 import BOQGrid from './BOQGrid';
 import type { BOQGridHandle } from './BOQGrid';
 import { allResourcesExpanded, type ResourceExpansionState } from './resourceExpansion';
@@ -153,6 +158,7 @@ import { RecurringLinesPanel } from './RecurringLinesPanel';
 import { QualityScoreRing, TipsPanel, QuickAddFAB, EmptyBOQOnboarding, ExportWarningDialog } from './BOQSummaryPanel';
 import { ActivityPanel } from './ActivityPanel';
 import { CostDatabaseSearchModal, AssemblyPickerModal } from './BOQModals';
+import { InsertAssemblyModal, type ApplyToPositionResult } from './InsertAssemblyModal';
 import { CatalogPickerModal, type CatalogResource } from './CatalogPickerModal';
 import { CustomColumnsDialog } from './CustomColumnsDialog';
 import { BOQVariablesDialog } from './BOQVariablesDialog';
@@ -161,6 +167,9 @@ import { HistoricalRangePanel } from '@/features/analytics/HistoricalRange';
 import { RenumberDialog, type RenumberScheme, type RenumberCustom } from './RenumberDialog';
 import { LinkedPositionsModal } from './LinkedPositionsModal';
 import { repointedMetadata } from './repointedMetadata';
+import { PriceAlignmentDialog } from './PriceAlignmentDialog';
+import { PositionCompositionDialog } from './PositionCompositionDialog';
+import { positionCostItemApi, refusalText } from './positionCostItemApi';
 import { fmtList } from '@/shared/lib/formatters';
 
 /* ── Re-exports for tests ────────────────────────────────────────────── */
@@ -271,6 +280,9 @@ export function BOQEditorPage() {
   });
 
   /* ── Load project for region/currency/locale settings ────────────── */
+
+  // Norm code and grade columns, only where the project's country pack declares a norm base.
+  const normBaseColumns = useNormBaseColumns(boq?.project_id);
 
   const { data: project } = useQuery({
     queryKey: ['project', boq?.project_id],
@@ -440,6 +452,18 @@ export function BOQEditorPage() {
    *  Enabled to mirror the panel's own mount guard (``boqId && hasPositions``)
    *  so a BOQ with no positions issues no extra request.
    */
+  // Issue #592: quantity links and their health, behind the section chips and
+  // warning triangles. Only fetched when some row is linked to model elements.
+  const hasModelRows = (boq?.positions ?? []).some(
+    (p) => Array.isArray(p.cad_element_ids) && p.cad_element_ids.length > 0,
+  );
+  const { data: boqQuantityLinks } = useQuery({
+    queryKey: ['boq-quantity-links', boqId],
+    queryFn: () => boqApi.listBoqQuantityLinks(boqId!),
+    enabled: !!boqId && hasModelRows,
+    staleTime: 30_000,
+  });
+
   const { data: costBreakdown } = useQuery({
     queryKey: ['boq-cost-breakdown', boqId],
     queryFn: () => boqApi.getCostBreakdown(boqId!),
@@ -615,6 +639,7 @@ export function BOQEditorPage() {
     queryClient.invalidateQueries({ queryKey: ['boq-resource-summary', boqId] });
     queryClient.invalidateQueries({ queryKey: ['boq-markups', boqId] });
     queryClient.invalidateQueries({ queryKey: ['boq-activity', boqId] });
+    queryClient.invalidateQueries({ queryKey: ['boq-quantity-links', boqId] });
   }, [queryClient, boqId]);
 
   /**
@@ -753,7 +778,14 @@ export function BOQEditorPage() {
           ...cur,
           positions: cur.positions.map((p) => {
             if (p.id !== id) return p;
-            const next = { ...p, ...data } as Position;
+            const { long_text: longText, ...rest } = data;
+            const next = { ...p, ...rest } as Position;
+            if (longText !== undefined) {
+              const meta = { ...(next.metadata ?? {}) } as Record<string, unknown>;
+              if (longText.trim()) meta.gaeb_long_text = longText.trim();
+              else delete meta.gaeb_long_text;
+              next.metadata = meta;
+            }
             if (data.quantity !== undefined || data.unit_rate !== undefined) {
               // Mirror backend semantics (boq/service.py::_compute_total):
               // total = quantity × unit_rate, no VAT, no markups. Markups
@@ -808,6 +840,7 @@ export function BOQEditorPage() {
             propagated_to?: number;
             unlinked?: boolean;
             resource_propagated_to?: number;
+            peer_propagated_to?: number;
             locked_skipped?: number;
             locked_boqs?: { id: string; name: string }[];
           }
@@ -828,6 +861,20 @@ export function BOQEditorPage() {
             defaultValue:
               'Updated {{count}} linked position(s) across this project.',
             count: prop.propagated_to,
+          }),
+        });
+      }
+
+      // (a1) Issue #593 — an edit of a linked occurrence reached the other
+      // occurrences of the same line in this bill; repaint them.
+      if (prop && typeof prop.peer_propagated_to === 'number' && prop.peer_propagated_to > 0) {
+        queryClient.invalidateQueries({ queryKey: ['boq', boqId] });
+        addToast({
+          type: 'info',
+          title: t('boq.peer_propagated_title', { defaultValue: 'Linked occurrences updated' }),
+          message: t('boq.peer_propagated_msg', {
+            defaultValue: 'The change also reached {{count}} linked occurrence(s) of this line. Their quantities stay as they were.',
+            count: prop.peer_propagated_to,
           }),
         });
       }
@@ -1090,6 +1137,7 @@ export function BOQEditorPage() {
     mutationFn: () => apiPost<{ id: string }>(`/v1/boq/boqs/${boqId}/create-revision/`, {}),
     onSuccess: (result) => {
       invalidateAll();
+      queryClient.invalidateQueries({ queryKey: ['boq-revisions'] });
       addToast({
         type: 'success',
         title: t('boq.revision_created', { defaultValue: 'Revision created' }),
@@ -1465,6 +1513,7 @@ export function BOQEditorPage() {
   const [aiCopilotPositionId, setAiCopilotPositionId] = useState<string | null>(null);
   const [costDbModalOpen, setCostDbModalOpen] = useState(false);
   const [assemblyModalOpen, setAssemblyModalOpen] = useState(false);
+  const [insertAssemblyFor, setInsertAssemblyFor] = useState<string | null>(null);
   const [excelPasteOpen, setExcelPasteOpen] = useState(false);
   const [customColumnsOpen, setCustomColumnsOpen] = useState(false);
   const [variablesOpen, setVariablesOpen] = useState(false);
@@ -2195,6 +2244,12 @@ export function BOQEditorPage() {
           e.stopPropagation();
           toggleAICopilotRef.current?.();
           return;
+        case 'edit_texts':
+          if (boqGridRef.current?.openTextEditorForFocused()) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+          return;
         case 'delete_selected':
           // Same tracked-delete pipeline as the context menu / batch bar, so
           // the undo toast and the 5 s deferred API call still apply.
@@ -2243,6 +2298,9 @@ export function BOQEditorPage() {
   /* ── Export / Version History state ─────────────────────────────────── */
 
   const [showVersionHistory, setShowVersionHistory] = useState(false);
+  const [versionHistoryTab, setVersionHistoryTab] = useState<VersionHistoryTab | undefined>(undefined);
+  // Two revisions picked in the revision navigator, older first, for the BOQ compare.
+  const [revisionCompare, setRevisionCompare] = useState<{ base: string; other: string } | null>(null);
   const [exportWarning, setExportWarning] = useState<{ format: string; score: number } | null>(null);
   const [gaebPreviewOpen, setGaebPreviewOpen] = useState(false);
   // Exchange report of the last export or import, or the check dialog (id null).
@@ -2290,39 +2348,30 @@ export function BOQEditorPage() {
     },
   });
 
+  /* A drag sends the lines the grid showed; the server renumbers only what it
+   * is given, so the full bill is completed here or the moved rows fall back. */
   const handleReorderPositions = useCallback(
     (reorderedIds: string[]) => {
       if (!boq || reorderedIds.length === 0) return;
-      reorderMutation.mutate(reorderedIds);
+      reorderMutation.mutate(orderAfterLineMove(boq.positions, reorderedIds));
     },
     [boq, reorderMutation],
   );
 
-  /* ── Section reorder (drag section onto another section) ─────── */
+  /* ── Section reorder (drag section onto another row) ─────────── */
   const handleReorderSections = useCallback(
-    (fromId: string, toId: string) => {
+    (fromId: string, overId: string) => {
       if (!boq) return;
-      const sectionIds = grouped.sections.map((g) => g.section.id);
-      const fromIdx = sectionIds.indexOf(fromId);
-      const toIdx = sectionIds.indexOf(toId);
-      if (fromIdx === -1 || toIdx === -1) return;
-      const reordered = [...sectionIds];
-      reordered.splice(fromIdx, 1);
-      reordered.splice(toIdx, 0, fromId);
-      // Build full position order: sections interleaved with their children
-      const fullOrder: string[] = [];
-      for (const secId of reordered) {
-        fullOrder.push(secId);
-        const group = grouped.sections.find((g) => g.section.id === secId);
-        if (group) {
-          for (const child of group.children) fullOrder.push(child.id);
-        }
+      // The drop may land on a line or sub-section inside a sibling section.
+      const toId = siblingDropTarget(boq.positions, fromId, overId);
+      const order = toId ? orderAfterSectionMove(boq.positions, fromId, toId) : null;
+      if (!order) {
+        invalidateAll();
+        return;
       }
-      // Include ungrouped at the end
-      for (const pos of grouped.ungrouped) fullOrder.push(pos.id);
-      reorderMutation.mutate(fullOrder);
+      reorderMutation.mutate(order);
     },
-    [boq, grouped, reorderMutation],
+    [boq, reorderMutation, invalidateAll],
   );
 
   /* ── Delete section with all its positions ──────────────────── */
@@ -2566,6 +2615,11 @@ export function BOQEditorPage() {
     return billDirectCost(boq.positions, currencyCode, fxRates);
   }, [boq, currencyCode, fxRates]);
 
+  const taxInclusiveCost = useMemo(
+    () => (boq ? billTaxInclusiveCost(boq.positions, currencyCode, fxRates) : 0),
+    [boq, currencyCode, fxRates],
+  );
+
   const markupTotals = useMemo(() => {
     let running = directCost;
     return markups
@@ -2585,7 +2639,10 @@ export function BOQEditorPage() {
         } else {
           amount = directCost * (m.percentage / 100);
         }
-        running += amount;
+        const base = m.apply_to === 'cumulative' || m.apply_to === 'subtotal' ? running : directCost;
+        const levy = levyAdjusted(m.metadata, base, amount);
+        amount = levy.amount;
+        if (levy.compounds) running += amount;
         return { ...m, amount, runningTotal: running };
       });
   }, [directCost, markups]);
@@ -2607,7 +2664,7 @@ export function BOQEditorPage() {
    * ``cost-breakdown.grand_total`` (see the ``costBreakdown`` query above),
    * which is what the toolbar card, the Markup panel and the Cost Breakdown
    * panel print. Audit #156. */
-  const vatAmount = netTotal * vatRate;
+  const vatAmount = (netTotal - taxInclusiveCost) * vatRate;
   const grossTotal = netTotal + vatAmount;
 
   /* ── Display currency (Issue #88) ─────────────────────────────────────
@@ -3347,19 +3404,30 @@ export function BOQEditorPage() {
       // tendering page's package list (keyed on the active project) includes
       // the new package before we deep-link to it.
       if (boq?.project_id) setActiveProject(boq.project_id, project?.name ?? '');
-      navigate(`/tendering?package=${pkg.id}`);
+      navigate(`/tenders?package=${pkg.id}`);
     },
     [navigate, setActiveProject, boq?.project_id, project?.name],
   );
 
   const unlinkMutation = useMutation({
     mutationFn: (positionId: string) => boqApi.unlinkPosition(positionId),
-    onSuccess: (updated) => {
+    onSuccess: (updated, positionId) => {
       // Unlink may promote another instance to master and detaches this row
       // value-preserving — repaint the whole BOQ so every member's badge,
       // role and counts are correct.
       invalidateAll();
       setLinksModalFor(null);
+      if (boq?.positions.find((p) => p.id === positionId)?.link_role === 'peer') {
+        addToast({
+          type: 'success',
+          title: t('boq.unlink_done_title', { defaultValue: 'Position unlinked' }),
+          message: t('boq.recurring_detached', {
+            defaultValue: 'Line {{ordinal}} detached. It keeps its values and no longer follows the others.',
+            ordinal: updated.ordinal,
+          }),
+        });
+        return;
+      }
       addToast({
         type: 'success',
         title: t('boq.unlink_done_title', {
@@ -3593,6 +3661,8 @@ export function BOQEditorPage() {
 
   const [isRecalculating, setIsRecalculating] = useState(false);
   const [showRecalcConfirm, setShowRecalcConfirm] = useState(false);
+  const [showPriceAlignment, setShowPriceAlignment] = useState(false);
+  const [compositionFor, setCompositionFor] = useState<string | null>(null);
 
   const doRecalculate = useCallback(async () => {
     if (!boqId) return;
@@ -5027,6 +5097,46 @@ export function BOQEditorPage() {
     [boq?.positions, t, addToast],
   );
 
+  const handleSaveAsCostItem = useCallback(
+    async (positionId: string) => {
+      try {
+        const item = await positionCostItemApi.save(positionId);
+        addToast({
+          type: 'success',
+          title: t('boq.position_cost.saved', { defaultValue: 'Saved as cost item {{code}}', code: item.code }),
+        });
+      } catch (err) {
+        const r = refusalText(err, 'save');
+        addToast({ type: 'error', title: t(r.key, { defaultValue: r.fallback }) });
+      }
+    },
+    [t, addToast],
+  );
+
+  const handleRefreshCostItem = useCallback(
+    async (positionId: string) => {
+      const pos = boq?.positions.find((p) => p.id === positionId);
+      const costItemId = pos?.metadata?.cost_item_id;
+      if (typeof costItemId !== 'string' || !costItemId) {
+        addToast({
+          type: 'error',
+          title: t('boq.position_cost.no_source', {
+            defaultValue: 'This line is not linked to a cost item. Save it as a cost item first.',
+          }),
+        });
+        return;
+      }
+      try {
+        await positionCostItemApi.refresh(costItemId, positionId);
+        addToast({ type: 'success', title: t('boq.position_cost.refreshed', { defaultValue: 'Cost item refreshed' }) });
+      } catch (err) {
+        const r = refusalText(err, 'refresh');
+        addToast({ type: 'error', title: t(r.key, { defaultValue: r.fallback }) });
+      }
+    },
+    [boq?.positions, t, addToast],
+  );
+
   /** Handle "Save as Assembly" from the BOQ position context menu */
   const handleSaveAsAssembly = useCallback(
     async (positionId: string) => {
@@ -5377,6 +5487,7 @@ export function BOQEditorPage() {
                 {t('boq.create_budget', { defaultValue: 'Create Budget' })}
               </Button>
             )}
+            <SealAsBasisAction projectId={boq.project_id} boqId={boq.id} locked={!!boq.is_locked} />
             {/* Deep link OUT to the Validation dashboard, carrying this BOQ and
                 its project so the target lands pre-selected (2 clicks to a
                 result). The dashboard persists a server-side report; the
@@ -5416,6 +5527,16 @@ export function BOQEditorPage() {
             <Button variant="secondary" onClick={handleCreateRevision} disabled={createRevisionMutation.isPending}>
               <Copy size={14} className="mr-1" />
               {t('boq.create_revision', { defaultValue: 'Create Revision' })}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setVersionHistoryTab('revisions');
+                setShowVersionHistory(true);
+              }}
+            >
+              <Layers size={14} className="mr-1" />
+              {t('boq.tab_revisions', { defaultValue: 'Revisions' })}
             </Button>
             <Button
               variant="secondary"
@@ -5866,6 +5987,7 @@ export function BOQEditorPage() {
           onShowProcurementTrace={setProcurementPositionId}
           onShowMeasurement={setMeasurementPositionId}
           classificationStandard={project?.classification_standard}
+          normBase={normBaseColumns}
           onTraceLine={variationRequestId ? setTracePositionId : undefined}
           variationTraces={variationTraceBadges}
           variationUntracedBadge={variationUntracedBadge}
@@ -5882,12 +6004,17 @@ export function BOQEditorPage() {
           onUnlinkPosition={handleUnlinkPosition}
           onModelLink={handleModelLink}
           onLinkFromModel={boq.is_locked || !offerModelEntryPoints ? undefined : handleLinkFromModel}
+          quantityLinks={boqQuantityLinks}
           onSuggestRate={handleSuggestRate}
           onClassify={handleClassify}
           onCheckAnomalies={handleCheckAnomalies}
           anomalyMap={anomalyMap}
           onApplyAnomalySuggestion={handleApplyAnomalySuggestion}
           onSaveAsAssembly={handleSaveAsAssembly}
+          onSaveAsCostItem={handleSaveAsCostItem}
+          onRefreshCostItem={handleRefreshCostItem}
+          onCheckComposition={setCompositionFor}
+          onInsertAssembly={setInsertAssemblyFor}
           onSaveQuantityAsVariable={handleSaveQuantityAsVariable}
           customColumns={boqCustomColumns}
           showResourceSplit={showResourceSplit}
@@ -5949,6 +6076,8 @@ export function BOQEditorPage() {
             fmt={fmt}
             openSignal={markupOpenSignal}
             pricedFromPublishedRates={boq?.metadata?.priced_from_published_rates === true}
+            taxIncludedInPrices={boq?.metadata?.tax_included_in_prices === true}
+            taxInclusiveCost={taxInclusiveCost}
             readOnly={Boolean(boq?.is_locked)}
           />
         </div>
@@ -6116,6 +6245,53 @@ export function BOQEditorPage() {
         />
       )}
 
+      {/* ── Insert assembly into an existing position ────────────────── */}
+      {insertAssemblyFor && (() => {
+        const target = (boq?.positions ?? []).find((p) => p.id === insertAssemblyFor);
+        if (!target) return null;
+        return (
+          <InsertAssemblyModal
+            position={{
+              id: target.id,
+              ordinal: target.ordinal,
+              description: target.description,
+              unit: target.unit,
+              metadata: (target.metadata ?? null) as Record<string, unknown> | null,
+            }}
+            onClose={() => setInsertAssemblyFor(null)}
+            onApplied={(res: ApplyToPositionResult) => {
+              setInsertAssemblyFor(null);
+              // The server already saved it; the undo entry puts the old resources and rate back.
+              if (res.previous) {
+                undoStackRef.current.push({
+                  type: 'update',
+                  positionId: res.position_id,
+                  oldData: { metadata: res.previous.metadata, unit_rate: Number(res.previous.unit_rate) },
+                  newData: { unit_rate: Number(res.after.unit_rate) },
+                });
+                if (undoStackRef.current.length > UNDO_STACK_LIMIT) undoStackRef.current.shift();
+                redoStackRef.current = [];
+                setUndoRedoVersion((v) => v + 1);
+              }
+              invalidateAll();
+              addToast({
+                type: 'success',
+                title: t('boq.insert_assembly.applied', {
+                  defaultValue: '{{code}} inserted: {{before}} → {{after}} per {{unit}}',
+                  code: res.assembly_code,
+                  before: formatCurrency(res.before.unit_rate, res.currency || undefined),
+                  after: formatCurrency(res.after.unit_rate, res.currency || undefined),
+                  unit: res.position_unit,
+                }),
+                action: res.previous
+                  ? { label: t('common.undo', { defaultValue: 'Undo' }), onClick: () => handleUndo() }
+                  : undefined,
+              });
+            }}
+          />
+        );
+      })()}
+
       {/* ── Catalog Picker Modal ─────────────────────────────────────── */}
       <CatalogPickerModal
         open={catalogPickerOpen}
@@ -6175,6 +6351,22 @@ export function BOQEditorPage() {
         />
       )}
 
+      {compositionFor && (
+        <PositionCompositionDialog
+          positionId={compositionFor}
+          onClose={() => setCompositionFor(null)}
+          onChanged={invalidateAll}
+        />
+      )}
+
+      {showPriceAlignment && boqId && (
+        <PriceAlignmentDialog
+          boqId={boqId}
+          onClose={() => setShowPriceAlignment(false)}
+          onApplied={invalidateAll}
+        />
+      )}
+
       {/* ── Update Rates Confirmation Dialog ────────────────────────── */}
       {showRecalcConfirm && (
         <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in" onClick={() => setShowRecalcConfirm(false)}>
@@ -6203,6 +6395,17 @@ export function BOQEditorPage() {
             <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-border-light bg-surface-secondary/30">
               <Button variant="ghost" size="sm" onClick={() => setShowRecalcConfirm(false)}>
                 {t('common.cancel', { defaultValue: 'Cancel' })}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                data-testid="boq-price-alignment-open"
+                onClick={() => {
+                  setShowRecalcConfirm(false);
+                  setShowPriceAlignment(true);
+                }}
+              >
+                {t('boq.price_alignment.open', { defaultValue: 'Align with price sheet' })}
               </Button>
               <Button variant="primary" size="sm" onClick={doRecalculate} loading={isRecalculating}>
                 {t('boq.recalc_confirm_button', { defaultValue: 'Update Rates' })}
@@ -6285,7 +6488,20 @@ export function BOQEditorPage() {
         <VersionHistoryDrawer
           boqId={boqId}
           isOpen={showVersionHistory}
-          onClose={() => setShowVersionHistory(false)}
+          initialTab={versionHistoryTab}
+          onClose={() => {
+            setShowVersionHistory(false);
+            setVersionHistoryTab(undefined);
+          }}
+          onOpenRevision={(id) => {
+            setShowVersionHistory(false);
+            navigate(`/boq/${id}`);
+          }}
+          onCompareRevisions={(older, newer) => {
+            setShowVersionHistory(false);
+            setRevisionCompare({ base: older, other: newer });
+            setCompareOpen(true);
+          }}
         />
       )}
 
@@ -6331,11 +6547,15 @@ export function BOQEditorPage() {
       {/* ── Feature 2: Estimate baseline / line-level compare ───────── */}
       {boqId && boq?.project_id && (
         <BOQCompareDrawer
-          boqId={boqId}
+          boqId={revisionCompare?.base ?? boqId}
           projectId={boq.project_id}
           isOpen={compareOpen}
-          onClose={() => setCompareOpen(false)}
-          parentEstimateId={boq.parent_estimate_id}
+          onClose={() => {
+            setCompareOpen(false);
+            setRevisionCompare(null);
+          }}
+          parentEstimateId={revisionCompare ? null : boq.parent_estimate_id}
+          initialOtherId={revisionCompare?.other ?? null}
         />
       )}
 
@@ -6757,6 +6977,9 @@ export function BOQEditorPage() {
               <kbd className="inline-flex items-center rounded border border-border-light bg-surface-secondary px-1.5 py-0.5 text-xs font-mono">{t('boq.shortcut_ctrl_l', { defaultValue: 'Ctrl+L' })}</kbd>
               <span className="text-content-secondary">{t('boq.shortcut_lock', { defaultValue: 'Lock / Unlock Estimate' })}</span>
 
+              <kbd className="inline-flex items-center rounded border border-border-light bg-surface-secondary px-1.5 py-0.5 text-xs font-mono">Alt+L</kbd>
+              <span className="text-content-secondary">{t('boq.edit_texts', { defaultValue: 'Edit short and long text' })}</span>
+
               <kbd className="inline-flex items-center rounded border border-border-light bg-surface-secondary px-1.5 py-0.5 text-xs font-mono">{t('boq.shortcut_ctrl_z', { defaultValue: 'Ctrl+Z' })}</kbd>
               <span className="text-content-secondary">{t('boq.shortcut_undo', { defaultValue: 'Undo' })}</span>
 
@@ -6887,6 +7110,7 @@ export function BOQEditorPage() {
         boqId={boqId!}
         onImported={invalidateAll}
         onFidelityReport={openFidelityReport}
+        onStructure={() => setStructureOpen(true)}
       />
       {boqId && (
         <ExchangeFidelityDialog

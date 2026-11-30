@@ -25,12 +25,12 @@ import {
   CheckSquare,
   Square,
   Database,
-  Upload,
   Trash2,
   House,
   TrendingUp,
   AlertTriangle,
   type LucideIcon,
+  Download,
 } from 'lucide-react';
 import { Button, Card, Badge, ConfirmDialog, EmptyState, Skeleton, DismissibleInfo, IntroRichText, CountryFlag, CountryFlagBackdrop, Breadcrumb, ModuleGuideButton } from '@/shared/ui';
 import { CurrencyPicker } from '@/shared/ui/CurrencyPicker';
@@ -55,6 +55,7 @@ import {
 import { getResourceTypeLabel } from '@/features/boq/boqResourceTypes';
 import { getUnitsForLocale } from '@/features/boq/boqHelpers';
 import { copyToClipboard } from '@/shared/lib/browser';
+import { useRoleGate } from '@/shared/lib/useRoleGate';
 import { currencyFractionDigits, formatCurrency } from '@/shared/lib/money';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
 import { importToastTone } from '@/shared/lib/importToastTone';
@@ -214,6 +215,9 @@ function buildSearchUrl(
 ): string {
   const params = new URLSearchParams();
   if (q) params.set('q', q);
+  // Filters narrow in SQL first, then the subset is ranked by meaning (#563);
+  // the server falls back to text search when no vector index exists.
+  if (q.trim().length >= 2) params.set('semantic', 'true');
   if (resourceType) params.set('resource_type', resourceType);
   if (category) params.set('category', category);
   if (unit) params.set('unit', unit);
@@ -378,7 +382,7 @@ function RegionImportGrid({
                     isImporting ? (
                       <Loader2 size={12} className="animate-spin" />
                     ) : (
-                      <Upload size={12} />
+                      <Download size={12} />
                     )
                   }
                   onClick={() => handleImport(region.id)}
@@ -1501,6 +1505,8 @@ function BuildAssemblyModal({
 
 export function CatalogPage() {
   const { t, i18n } = useTranslation();
+  const write = useRoleGate('editor');
+  const manage = useRoleGate('manager');
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
   // Locale/imperial-aware unit list for the unit filter (same primitive the
@@ -1808,6 +1814,7 @@ export function CatalogPage() {
               variant="secondary"
               size="sm"
               icon={<Trash2 size={14} />}
+              disabledReason={manage.reason}
               onClick={() => handleDeleteRegion(region)}
             >
               {t('catalog.delete_region', { defaultValue: 'Delete Region' })}
@@ -1820,6 +1827,7 @@ export function CatalogPage() {
               variant="secondary"
               size="sm"
               icon={<TrendingUp size={14} />}
+              disabledReason={write.reason}
               onClick={() => setShowPriceAdjust(true)}
             >
               {t('catalog.adjust_prices', { defaultValue: 'Adjust Prices' })}
@@ -1831,6 +1839,7 @@ export function CatalogPage() {
             variant="secondary"
             size="sm"
             icon={<Plus size={14} />}
+            disabledReason={write.reason}
             onClick={() => setShowCreateResource(true)}
             data-guide="catalog-add-resource"
           >
@@ -1841,7 +1850,8 @@ export function CatalogPage() {
           <Button
             variant="primary"
             size="sm"
-            icon={<Upload size={14} />}
+            icon={<Download size={14} />}
+            disabledReason={write.reason}
             onClick={() => setShowImportGrid(!showImportGrid)}
             data-guide="catalog-import"
           >
@@ -2152,6 +2162,7 @@ export function CatalogPage() {
               <Button
                 variant="primary"
                 icon={<Plus size={16} />}
+                disabledReason={write.reason}
                 onClick={() => setShowCreateResource(true)}
               >
                 {t('catalog.add_resource', { defaultValue: 'Add Resource' })}
@@ -2160,7 +2171,8 @@ export function CatalogPage() {
               <div className="flex items-center gap-2">
                 <Button
                   variant="primary"
-                  icon={<Upload size={16} />}
+                  icon={<Download size={16} />}
+                  disabledReason={write.reason}
                   onClick={() => setShowImportGrid(true)}
                 >
                   {t('catalog.import_region', { defaultValue: 'Import Region' })}
@@ -2346,6 +2358,7 @@ export function CatalogPage() {
               variant="primary"
               size="sm"
               icon={<Layers size={14} />}
+              disabledReason={write.reason}
               onClick={() => setShowBuildAssembly(true)}
             >
               {t('catalog.build_assembly', { defaultValue: 'Build Assembly' })}

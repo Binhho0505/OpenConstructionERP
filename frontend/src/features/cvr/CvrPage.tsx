@@ -27,7 +27,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Plus, Trash2, Lock, TrendingUp, TrendingDown, AlertTriangle, Pencil, Download, HardHat } from 'lucide-react';
+import { Plus, Trash2, Lock, TrendingUp, TrendingDown, AlertTriangle, Pencil, HardHat, GitMerge, Upload } from 'lucide-react';
 import {
   Button,
   Card,
@@ -56,6 +56,7 @@ import {
   fetchCvrLines,
   createCvrLine,
   importFieldLabourLine,
+  populateCvrFromSpine,
   updateCvrLine,
   deleteCvrLine,
   fetchCashflowSeries,
@@ -75,12 +76,17 @@ import {
   type CashflowPoint,
   type PaymentApplication,
   type PaymentApplicationStatus,
+  type CommercialFinding,
 } from './api';
+import { CommercialFindings } from './CommercialFindings';
+import { CommitmentGridCard } from './CommitmentGridCard';
+import { WbsRollupCard } from './WbsRollupCard';
 import { InsightsPanel, InsightsToggleButton, useModuleInsights } from '@/features/insights';
 import { buildCvrInsights } from './cvrInsights';
 import { payappDraftFromClaim, progressClaimLabel } from './payappFromClaim';
 import { fmtList, fmtPercent } from '@/shared/lib/formatters';
 import { toDecimalPayloadString } from '@/shared/lib/parseDecimal';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 
 interface Project {
   id: string;
@@ -256,7 +262,11 @@ function LinesTable({
   onDelete: (lineId: string) => void;
   onEdit: (line: CvrLine) => void;
 }) {
+  const canEditReason = useRoleReason(canEdit, 'editor');
   const { t } = useTranslation();
+
+  // Budget and committed columns appear once a line carries them (filled from the cost spine).
+  const showSpine = lines.some((l) => toNum(l.budget_cost ?? '0') !== 0 || toNum(l.committed_cost ?? '0') !== 0);
 
   if (lines.length === 0) {
     return (
@@ -276,12 +286,14 @@ function LinesTable({
           <tr className="text-left text-2xs">
             <th className="pr-3">{t('cvr.col_code', { defaultValue: 'Code' })}</th>
             <th className="pr-3">{t('cvr.col_description', { defaultValue: 'Description' })}</th>
+            {showSpine && <th className="pr-3 text-right">{t('commercial_control.col_budget', { defaultValue: 'Budget' })}</th>}
+            {showSpine && <th className="pr-3 text-right">{t('commercial_control.col_committed', { defaultValue: 'Committed' })}</th>}
             <th className="pr-3 text-right">{t('cvr.col_cost_to_date', { defaultValue: 'Cost to date' })}</th>
             <th className="pr-3 text-right">{t('cvr.col_value_to_date', { defaultValue: 'Value to date' })}</th>
             <th className="pr-3 text-right">{t('cvr.col_forecast_cost', { defaultValue: 'Forecast cost' })}</th>
             <th className="pr-3 text-right">{t('cvr.col_forecast_value', { defaultValue: 'Forecast value' })}</th>
             <th className="pr-3 text-right">{t('cvr.col_margin', { defaultValue: 'Margin' })}</th>
-            {canEdit && <th className="pl-1" />}
+            <th className="pl-1" />
           </tr>
         </thead>
         <tbody>
@@ -300,6 +312,8 @@ function LinesTable({
                     )}
                   </span>
                 </td>
+                {showSpine && <td className="pr-3 text-right tabular-nums text-content-tertiary">{formatCurrency(line.budget_cost ?? '0', currency)}</td>}
+                {showSpine && <td className="pr-3 text-right tabular-nums text-content-tertiary">{formatCurrency(line.committed_cost ?? '0', currency)}</td>}
                 <td className="pr-3 text-right tabular-nums text-content-secondary">{formatCurrency(line.cost_to_date, currency)}</td>
                 <td className="pr-3 text-right tabular-nums text-content-secondary">{formatCurrency(line.value_to_date, currency)}</td>
                 <td className="pr-3 text-right tabular-nums text-content-tertiary">{formatCurrency(line.forecast_cost, currency)}</td>
@@ -307,28 +321,26 @@ function LinesTable({
                 <td className={'pr-3 text-right font-semibold tabular-nums ' + (marginPositive ? 'text-semantic-success' : 'text-semantic-error')}>
                   {formatCurrency(line.margin_to_date, currency)}
                 </td>
-                {canEdit && (
-                  <td className="pl-1 text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onEdit(line)}
-                        className="rounded p-1 text-content-tertiary hover:bg-surface-secondary hover:text-content-primary"
-                        aria-label={t('cvr.edit_line', { defaultValue: 'Edit cost head' })}
-                      >
-                        <Pencil size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDelete(line.id)}
-                        className="rounded p-1 text-content-tertiary hover:bg-semantic-error-bg hover:text-semantic-error"
-                        aria-label={t('cvr.delete_line', { defaultValue: 'Delete cost head' })}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </td>
-                )}
+                <td className="pl-1 text-right">
+                  <div className="flex items-center justify-end gap-1">
+                    <button disabled={!canEdit} title={canEditReason}
+                      type="button"
+                      onClick={() => onEdit(line)}
+                      className="rounded p-1 text-content-tertiary hover:bg-surface-secondary hover:text-content-primary"
+                      aria-label={t('cvr.edit_line', { defaultValue: 'Edit cost head' })}
+                    >
+                      <Pencil size={14} />
+                    </button>
+                    <button disabled={!canEdit} title={canEditReason}
+                      type="button"
+                      onClick={() => onDelete(line.id)}
+                      className="rounded p-1 text-content-tertiary hover:bg-semantic-error-bg hover:text-semantic-error"
+                      aria-label={t('cvr.delete_line', { defaultValue: 'Delete cost head' })}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </td>
               </tr>
             );
           })}
@@ -337,6 +349,8 @@ function LinesTable({
           <tfoot>
             <tr>
               <td className="pr-3" colSpan={2}>{t('cvr.totals', { defaultValue: 'Totals' })}</td>
+              {showSpine && <td className="pr-3 text-right tabular-nums">{formatCurrency(summary.total_budget_cost ?? '0', currency)}</td>}
+              {showSpine && <td className="pr-3 text-right tabular-nums">{formatCurrency(summary.total_committed_cost ?? '0', currency)}</td>}
               <td className="pr-3 text-right tabular-nums">{formatCurrency(summary.total_cost_to_date, currency)}</td>
               <td className="pr-3 text-right tabular-nums">{formatCurrency(summary.total_value_to_date, currency)}</td>
               <td className="pr-3 text-right tabular-nums">{formatCurrency(summary.total_forecast_cost, currency)}</td>
@@ -344,7 +358,7 @@ function LinesTable({
               <td className={'pr-3 text-right tabular-nums ' + (toNum(summary.margin_to_date) >= 0 ? 'text-semantic-success' : 'text-semantic-error')}>
                 {formatCurrency(summary.margin_to_date, currency)}
               </td>
-              {canEdit && <td />}
+              <td />
             </tr>
           </tfoot>
         )}
@@ -488,6 +502,7 @@ export function CvrPage() {
   );
   const reportCurrency = selectedReport?.currency ?? '';
   const canEdit = selectedReport?.status !== 'final';
+  const canEditReason = useRoleReason(canEdit, 'editor');
 
   // Selected report detail
   const { data: summary } = useQuery({
@@ -581,6 +596,27 @@ export function CvrPage() {
     },
     onError: (err) =>
       addToast({ type: 'error', title: t('cvr.field_labour_import_failed', { defaultValue: 'Could not import field labour' }), message: getErrorMessage(err) }),
+  });
+
+  // Budget, commitments, actuals and forecast by WBS from the bill and the
+  // cost records; hand-edited figures on those lines are kept by the server.
+  const [spineFindings, setSpineFindings] = useState<CommercialFinding[]>([]);
+  const spineMut = useMutation({
+    mutationFn: () => populateCvrFromSpine(selectedReportId),
+    onSuccess: (res) => {
+      invalidateReport();
+      setSpineFindings(res.findings);
+      addToast({
+        type: 'success',
+        title: t('cvr.spine_filled', {
+          defaultValue: '{{created}} cost heads added, {{updated}} refreshed from the cost spine',
+          created: res.created,
+          updated: res.updated,
+        }),
+      });
+    },
+    onError: (err) =>
+      addToast({ type: 'error', title: t('cvr.spine_fill_failed', { defaultValue: 'Could not fill the report from the cost spine' }), message: getErrorMessage(err) }),
   });
 
   const deleteLineMut = useMutation({
@@ -777,16 +813,15 @@ export function CvrPage() {
                 {reportList && <TruncationNotice page={reportList} />}
               </div>
               <div className="flex items-center gap-2">
-                {canEdit && (
-                  <Button variant="secondary" size="sm" disabled={finalizeMut.isPending} onClick={() => finalizeMut.mutate()}>
-                    <Lock size={14} className="mr-1 shrink-0" />
-                    {t('cvr.finalize', { defaultValue: 'Finalize' })}
-                  </Button>
-                )}
+                <Button disabledReason={canEditReason} variant="secondary" size="sm" disabled={finalizeMut.isPending} onClick={() => finalizeMut.mutate()}>
+                  <Lock size={14} className="mr-1 shrink-0" />
+                  {t('cvr.finalize', { defaultValue: 'Finalize' })}
+                </Button>
                 <button
                   type="button"
                   onClick={() => deleteReportMut.mutate()}
-                  disabled={deleteReportMut.isPending}
+                  disabled={deleteReportMut.isPending || !canEdit}
+                  title={canEditReason}
                   className="rounded-lg p-1.5 text-content-tertiary hover:bg-semantic-error-bg hover:text-semantic-error"
                   aria-label={t('cvr.delete_report', { defaultValue: 'Delete report' })}
                 >
@@ -826,6 +861,18 @@ export function CvrPage() {
                 <Button
                   variant="ghost"
                   size="sm"
+                  onClick={() => spineMut.mutate()}
+                  disabled={!canEdit || !selectedReportId || spineMut.isPending}
+                  title={t('cvr.spine_fill_hint', {
+                    defaultValue: 'One cost head per WBS element: budget at target cost, orders and subcontracts, actual cost and claimed value. Your own edits are kept.',
+                  })}
+                >
+                  <GitMerge size={14} className="mr-1 shrink-0" />
+                  {t('cvr.spine_fill', { defaultValue: 'Fill from cost spine' })}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
                   onClick={() => importLabourMut.mutate()}
                   disabled={!canEdit || !selectedReportId || importLabourMut.isPending}
                   title={t('cvr.field_labour_hint', { defaultValue: 'Labour hours x rate from approved field timesheets of this month' })}
@@ -839,11 +886,16 @@ export function CvrPage() {
                   onClick={handleExportCsv}
                   disabled={lines.length === 0}
                 >
-                  <Download size={14} className="mr-1 shrink-0" />
+                  <Upload size={14} className="mr-1 shrink-0" />
                   {t('cvr.export_csv', { defaultValue: 'Export CSV' })}
                 </Button>
               </div>
             </div>
+            {spineFindings.length > 0 && (
+              <div className="mb-3">
+                <CommercialFindings findings={spineFindings} />
+              </div>
+            )}
             <LinesTable
               lines={lines}
               summary={summary}
@@ -860,6 +912,10 @@ export function CvrPage() {
           </Card>
         </>
       )}
+
+      {selectedReportId && <WbsRollupCard reportId={selectedReportId} lines={lines} />}
+
+      {projectId && <CommitmentGridCard projectId={projectId} />}
 
       {/* Cashflow S-curve (project-scoped) */}
       <Card padding="md">

@@ -601,6 +601,9 @@ def refuse_pricing_a_mirrored_order_through_its_lines(order: ChangeOrder) -> Non
     )
 
 
+ALLOCATABLE_STATUSES = frozenset({"draft", "submitted", "approved", "executed"})
+
+
 class ChangeOrderService:
     """Business logic for change order operations."""
 
@@ -684,6 +687,8 @@ class ChangeOrderService:
             "cost_impact": order.cost_impact if cost_impact is None else cost_impact,
             "currency": order.currency or "",
             "schedule_impact_days": order.schedule_impact_days,
+            "linked_po_ids": getattr(order, "linked_po_ids", None),
+            "commitment_allocations": getattr(order, "commitment_allocations", None),
         }
         return await self._enforce_rules(order.id, header, items, operation)
 
@@ -1282,14 +1287,17 @@ class ChangeOrderService:
         context when omitted.
         """
         order = await self.get_order(order_id)
+        fields = data.model_dump(exclude_unset=True)
 
-        if order.status != "draft":
+        # Splitting the amount across linked commitments reprices nothing, so an
+        # order already submitted or approved may still be allocated.
+        allocation_only = set(fields) == {"commitment_allocations"} and order.status in ALLOCATABLE_STATUSES
+        if order.status != "draft" and not allocation_only:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Only draft change orders can be edited",
             )
 
-        fields = data.model_dump(exclude_unset=True)
         refuse_repricing_a_mirrored_order(order, fields)
         if "metadata" in fields:
             _incoming = fields.pop("metadata")
@@ -1304,6 +1312,10 @@ class ChangeOrderService:
         for key in ("linked_po_ids", "linked_rfi_ids"):
             if key in fields and fields[key] is not None:
                 fields[key] = [str(x) for x in fields[key]]
+        if "commitment_allocations" in fields:
+            from app.modules.changeorders.allocations import to_json  # noqa: PLC0415
+
+            fields["commitment_allocations"] = to_json(fields["commitment_allocations"])
 
         if not fields:
             return order
@@ -1317,7 +1329,10 @@ class ChangeOrderService:
         code_snapshot = order.code
 
         # The rules judge the order as it will be, before the write.
-        merged = {k: fields.get(k, getattr(order, k)) for k in ("cost_impact", "currency", "schedule_impact_days")}
+        merged = {
+            k: fields.get(k, getattr(order, k))
+            for k in ("cost_impact", "currency", "schedule_impact_days", "linked_po_ids", "commitment_allocations")
+        }
         warnings = await self._enforce_rules(
             order_id,
             {
@@ -2586,6 +2601,52 @@ class ChangeOrderService:
             meta.pop(OVERRIDE_META_KEY, None)
         item.metadata_ = meta
 
+    async def _price_from_bill(self, order: ChangeOrder, data: ChangeOrderItemCreate) -> ChangeOrderItemCreate:
+        """Value an item picked from a bill position at that position's contract rate.
+
+        Blank original quantity, original rate and unit come from the position; a
+        modified item with no new rate keeps the contract rate, the usual rule for
+        valuing varied work of the same character. A position from another project
+        is refused.
+        """
+        raw = (data.metadata or {}).get("boq_position_id")
+        if not raw:
+            return data
+        try:
+            position_id = uuid.UUID(str(raw))
+            from sqlalchemy import select  # noqa: PLC0415
+
+            from app.modules.boq.models import BOQ, Position  # noqa: PLC0415
+
+            row = (
+                await self.session.execute(
+                    select(Position, BOQ.project_id)
+                    .join(BOQ, BOQ.id == Position.boq_id)
+                    .where(Position.id == position_id)
+                )
+            ).first()
+        except (ValueError, AttributeError, ImportError):
+            return data
+        if row is None or row[1] != order.project_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail={
+                    "problem": "boq_position_not_in_project",
+                    "message": "The bill position is not in this project.",
+                },
+            )
+        position = row[0]
+        patch: dict[str, Any] = {}
+        if _dec(data.original_quantity) == 0 and data.change_type != "added":
+            patch["original_quantity"] = str(_dec(position.quantity))
+        if _dec(data.original_rate) == 0 and data.change_type != "added":
+            patch["original_rate"] = str(_dec(position.unit_rate))
+        if _dec(data.new_rate) == 0 and data.change_type == "modified" and _dec(data.new_quantity) > 0:
+            patch["new_rate"] = str(_dec(position.unit_rate))
+        if not data.unit and position.unit:
+            patch["unit"] = position.unit[:20]
+        return data.model_copy(update=patch) if patch else data
+
     async def add_item(
         self,
         order_id: uuid.UUID,
@@ -2611,6 +2672,7 @@ class ChangeOrderService:
         # expires the session, so accessing `order.code` afterwards would
         # trigger a lazy load and crash with MissingGreenlet in async context.
         order_code = order.code
+        data = await self._price_from_bill(order, data)
 
         # Decimal money math - go through ``str()`` so a float like 0.1
         # doesn't enter the calculation as 0.1000000000000000055…; round

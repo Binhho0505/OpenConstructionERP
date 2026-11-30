@@ -6,6 +6,9 @@ import { useNavigate } from 'react-router-dom';
 import type { ICellRendererParams, Column, GridApi } from 'ag-grid-community';
 import type { Position } from '../api';
 import { LinkedFormulaPanel } from './LinkedFormulaPanel';
+import { InheritQuantityPopover, SectionBimChip, SectionElementsPopover, WarningTriangle, warningText } from './OuvragePanels';
+import { elementIdsOf, findBimAncestor, type LinkWarning } from './formula/ouvrage';
+import type { QuantityLink } from '../api';
 import {
   ChevronDown,
   ChevronRight,
@@ -61,12 +64,15 @@ import { reuseNumberFormat } from '@/shared/lib/money';
 import { parseDecimalInput } from '@/shared/lib/parseDecimal';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
 import { quantityFractionDigits } from './quantityFormat';
+import { bimLinkState, bimLinkTooltip, readBimLinkRecord } from './bimLinkProvenance';
+import { RestoreModelQuantityButton } from './RestoreModelQuantityButton';
 import { localizedUnitCode } from '@/shared/lib/unitLabels';
 import type { DisplayQuantityApi } from '@/shared/hooks/useDisplayQuantity';
 import { useFxRatesStore, getFxRate } from '@/stores/useFxRatesStore';
 import { isFormula, evaluateFormula } from './cellEditors';
 import { VariantPicker } from '@/features/costs/VariantPicker';
 import type { CostVariant, VariantStats } from '@/features/costs/api';
+import { designRecordText } from '@/shared/lib/designRecordName';
 
 /* ── Variant suffix stripper ──────────────────────────────────────────
  *  Legacy CWICR position-mode applies appended "(Variant: <label>)" /
@@ -214,6 +220,8 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
   // kept in step with the grid's selection (select-all included).
   const node = params.node;
   const [selected, setSelected] = useState<boolean>(() => Boolean(node?.isSelected?.()));
+  // Issue #592: anchor of the section's model-elements panel.
+  const [bimAnchor, setBimAnchor] = useState<DOMRect | null>(null);
   useEffect(() => {
     if (!node?.addEventListener) return undefined;
     setSelected(Boolean(node.isSelected()));
@@ -247,9 +255,20 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
   const t = ctx.t ?? ((key: string, opts?: Record<string, string | number>) =>
     (opts?.defaultValue as string) ?? key);
 
+  // Section Langtext (Vorbemerkung / Hinweistext): under the header, by the
+  // same mode as the positions; the chip unfolds or folds it for this section.
+  const longText = getGaebLongText(data.metadata);
+  const textMode = ctx.descDensity ?? 'comfortable';
+  const textUnfolded = ctx.expandedSectionTexts?.has(data.id) ?? false;
+  const textShown = !!longText && (textMode !== 'compact' || textUnfolded);
+  const textFull = textMode === 'tall' || textUnfolded;
+  const openTexts = ctx.onOpenTextEditor ? () => ctx.onOpenTextEditor!(data.id, 'long') : undefined;
+  const textIndent = (depth > 0 ? 8 + depth * 22 : 8) + (readOnly ? 52 : 90);
+
   return (
+    <div className="flex flex-col w-full h-full">
     <div
-      className={`flex items-center w-full h-full px-2 gap-2 select-none group/section transition-colors ${
+      className={`flex items-center w-full h-[38px] shrink-0 px-2 gap-2 select-none group/section transition-colors ${
         depth > 0 ? 'border-l-[3px] border-oe-blue' : ''
       } ${
         dragOver ? 'bg-oe-blue-subtle border-t-2 border-oe-blue' : ''
@@ -375,6 +394,31 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
         </button>
       )}
 
+      {longText && textMode !== 'tall' && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            ctx.onToggleSectionText?.(data.id);
+          }}
+          aria-expanded={textFull}
+          data-testid="section-langtext-toggle"
+          className={`shrink-0 inline-flex items-center gap-0.5 h-5 px-1.5 rounded text-[10px] font-semibold
+                     normal-case tracking-normal transition-colors ${
+                       textShown
+                         ? 'bg-oe-blue-subtle text-oe-blue-text hover:bg-oe-blue hover:text-white'
+                         : 'bg-surface-tertiary text-content-secondary hover:bg-oe-blue-subtle hover:text-oe-blue-text'
+                     }`}
+          title={textFull
+            ? t('boq.langtext_hide', { defaultValue: 'Hide full Langtext' })
+            : t('boq.langtext_show', { defaultValue: 'Show full Langtext' })}
+        >
+          <FileText size={11} />
+          {t('boq.text_editor_long', { defaultValue: 'Langtext' })}
+          {textFull ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+        </button>
+      )}
+
       <span className="shrink-0 inline-flex items-center h-4 px-1.5 rounded-full
                        bg-surface-tertiary text-[10px] font-medium text-content-tertiary
                        tabular-nums">
@@ -385,7 +429,55 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
         })}
       </span>
 
+      {(() => {
+        const sectionElementIds = elementIdsOf(data);
+        const sectionModelId = resolveRowModelId(data.cad_model_id as string | null | undefined, ctx.bimModelId);
+        if (sectionElementIds.length === 0 || !sectionModelId) return null;
+        return (
+          <>
+            <SectionBimChip
+              count={sectionElementIds.length}
+              warnings={ctx.quantityLinkWarnings?.sections.get(data.id) ?? 0}
+              onOpen={setBimAnchor}
+            />
+            {bimAnchor && (
+              <SectionElementsPopover
+                anchorRect={bimAnchor}
+                boqId={ctx.boqId}
+                sectionId={data.id}
+                modelId={sectionModelId}
+                elementIds={sectionElementIds}
+                readOnly={readOnly}
+                onAddFromModel={ctx.onLinkFromModel ? () => ctx.onLinkFromModel!(data.id) : undefined}
+                onClose={() => setBimAnchor(null)}
+              />
+            )}
+          </>
+        );
+      })()}
+
       <div className="flex-1" />
+
+      {!renaming && openTexts && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            openTexts();
+          }}
+          className="shrink-0 h-5 flex items-center gap-0.5 px-1.5 rounded
+                     text-[10px] font-medium
+                     text-content-tertiary hover:text-oe-blue
+                     bg-transparent hover:bg-oe-blue-subtle
+                     opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100
+                     transition-all"
+          title={t('boq.edit_section_texts', { defaultValue: 'Edit title and Langtext' })}
+          aria-label={t('boq.edit_section_texts', { defaultValue: 'Edit title and Langtext' })}
+          data-testid="section-edit-texts"
+        >
+          <FileText size={10} />
+        </button>
+      )}
 
       {!renaming && !readOnly && (
         <button
@@ -591,6 +683,18 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
         {formattedSubtotal}
       </span>
     </div>
+    {textShown && longText && (
+      <div className="pr-6 pb-2" style={{ paddingLeft: textIndent }}>
+        <LangtextBlock
+          text={longText}
+          clamp={!textFull}
+          onOpen={openTexts}
+          title={openTexts ? t('boq.langtext_dblclick_hint', { defaultValue: 'Double-click to edit the Langtext' }) : undefined}
+          testId="section-long-text-body"
+        />
+      </div>
+    )}
+    </div>
   );
 }
 
@@ -716,10 +820,14 @@ export type FullGridContext = ActionsContext & ResourceGridContext & SectionGrou
    */
   variationTraces?: Record<string, VariationLineTraceBadge>;
   variationUntracedBadge?: VariationLineTraceBadge;
-  /** Description-density preference: how tall a position description renders
-   *  at rest (compact = one truncated line, comfortable/tall = multi-line
-   *  Langtext with newlines honoured). Driven by the BOQ toolbar toggle. */
+  /** Langtext mode from the toolbar: compact = off (Kurztext only),
+   *  comfortable = first two lines of the Langtext, tall = full Langtext. */
   descDensity?: 'compact' | 'comfortable' | 'tall';
+  /** Open the Kurztext / Langtext editor panel on a position or section. */
+  onOpenTextEditor?: (rowId: string, focus?: 'short' | 'long') => void;
+  /** Sections whose Langtext is unfolded in full regardless of the mode. */
+  expandedSectionTexts?: Set<string>;
+  onToggleSectionText?: (sectionId: string) => void;
   /** When the dedicated Material/Labor/Equipment % columns are shown, the
    *  description cell hides its inline cost-driver split pill to avoid
    *  showing the same figures twice. */
@@ -743,6 +851,12 @@ export type FullGridContext = ActionsContext & ResourceGridContext & SectionGrou
   /** Open the project's BIM model to pick elements for a position that has
    *  no model links yet. Absent on a locked bill. */
   onLinkFromModel?: (positionId: string) => void;
+  /** Issue #592: id of the bill, for the quantity-link writes of the ouvrage panels. */
+  boqId?: string;
+  /** Issue #592: quantity links of the bill by position id. */
+  quantityLinksByPosition?: Map<string, QuantityLink[]>;
+  /** Issue #592: line warnings by position id; per section the count of warning lines below. */
+  quantityLinkWarnings?: { lines: Map<string, LinkWarning>; sections: Map<string, number> };
   /** Delete a section with all its child positions. */
   onDeleteSection?: (sectionId: string) => void;
   /** Set instead of ``onDeleteSection`` when the caller's role may edit the
@@ -874,7 +988,9 @@ export function ExpandCellRenderer(params: ICellRendererParams) {
     : 0;
   const isExpanded = ctx?.expandedPositions?.has(data.id) ?? false;
   const expandTitle = !hasResources
-    ? t('boq.gaeb_long_text', { defaultValue: 'Langtext' })
+    ? isExpanded
+      ? t('boq.langtext_hide', { defaultValue: 'Hide full Langtext' })
+      : t('boq.langtext_show', { defaultValue: 'Show full Langtext' })
     : isExpanded
     ? t('boq.collapse_resources', { defaultValue: 'Collapse {{count}} resources', count: resCount })
     : t('boq.expand_resources', { defaultValue: 'Show {{count}} resources', count: resCount });
@@ -1043,6 +1159,102 @@ function ScopeOfWorkHint({
   );
 }
 
+/* ── Langtext block + text-edit pencil ──────────────────────────────
+ *  Both sit inside AG Grid cells of a singleClickEdit grid, so they listen
+ *  natively: a click on the Langtext must not open the Kurztext editor, and a
+ *  double-click (or the pencil) opens the text panel instead. */
+export function LangtextBlock({
+  text,
+  clamp,
+  onOpen,
+  title,
+  className = '',
+  testId = 'boq-long-text-body',
+}: {
+  text: string;
+  clamp: boolean;
+  onOpen?: () => void;
+  title?: string;
+  className?: string;
+  testId?: string;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const openRef = useRef(onOpen);
+  openRef.current = onOpen;
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return undefined;
+    const stop = (e: Event) => e.stopPropagation();
+    const open = (e: Event) => {
+      e.stopPropagation();
+      e.preventDefault();
+      openRef.current?.();
+    };
+    node.addEventListener('click', stop);
+    node.addEventListener('dblclick', open);
+    return () => {
+      node.removeEventListener('click', stop);
+      node.removeEventListener('dblclick', open);
+    };
+  }, []);
+  return (
+    <div
+      ref={ref}
+      data-testid={testId}
+      title={title}
+      className={`border-l-2 border-border pl-2 text-xs font-normal normal-case tracking-normal leading-[18px] text-content-secondary whitespace-pre-wrap break-words ${
+        clamp ? 'line-clamp-2' : ''
+      } ${onOpen ? 'cursor-text' : ''} ${className}`}
+    >
+      {text}
+    </div>
+  );
+}
+
+function TextEditButton({ onOpen, label }: { onOpen: () => void; label: string }) {
+  const ref = useRef<HTMLButtonElement | null>(null);
+  const openRef = useRef(onOpen);
+  openRef.current = onOpen;
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return undefined;
+    const open = (e: Event) => {
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      openRef.current();
+    };
+    const stop = (e: Event) => {
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+    };
+    node.addEventListener('pointerdown', open, true);
+    node.addEventListener('mousedown', stop, true);
+    node.addEventListener('click', stop, true);
+    return () => {
+      node.removeEventListener('pointerdown', open, true);
+      node.removeEventListener('mousedown', stop, true);
+      node.removeEventListener('click', stop, true);
+    };
+  }, []);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      tabIndex={-1}
+      title={`${label} (Alt+L)`}
+      aria-label={label}
+      data-testid="boq-edit-texts"
+      style={{ position: 'relative', zIndex: 10 }}
+      className="shrink-0 inline-flex h-[18px] w-[18px] items-center justify-center rounded
+                 text-content-tertiary hover:text-oe-blue hover:bg-oe-blue-subtle
+                 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+    >
+      <Pencil size={12} />
+    </button>
+  );
+}
+
 /* ── Description + CWICR Variant Badge ────────────────────────────── */
 
 /**
@@ -1125,18 +1337,21 @@ export function DescriptionCellRenderer(params: ICellRendererParams) {
   // Strip legacy "(Variant: …)" trailing parenthetical — variant choice
   // is already displayed via the blue Variant pill on this row, so the
   // duplicated text is just noise on legacy applies.
-  const displayValue = stripVariantSuffix(value as string | null | undefined);
+  const displayValue = designRecordText(t as never, stripVariantSuffix(value as string | null | undefined));
 
-  // Description density: compact keeps the historical single truncated line;
-  // comfortable / tall let the full multi-line Langtext show, honouring the
-  // newlines stored in the description and scrolling within the (taller) row
-  // when the text overflows.
-  const descMultiline = (ctx?.descDensity ?? 'compact') !== 'compact';
-  const descTextCls = descMultiline
-    ? 'whitespace-pre-wrap break-words leading-snug min-w-0 w-full overflow-y-auto max-h-full'
-    : // flex-1 + min-w-24: the position text keeps the room, the chips beside it shrink first.
-      'truncate min-w-24 flex-1';
-  const descAlignCls = descMultiline ? 'items-start py-0.5' : 'items-center';
+  // Langtext mode: off keeps the single truncated Kurztext line; "first
+  // lines" clamps Kurztext and Langtext to two lines each; full (or a row
+  // unfolded by its chevron) shows both whole. getRowHeight sizes the row to
+  // match, so nothing scrolls inside a cell.
+  const textMode = ctx?.descDensity ?? 'comfortable';
+  const rowUnfolded = ctx?.expandedPositions?.has(positionId) ?? false;
+  const descMultiline = textMode !== 'compact' || rowUnfolded;
+  const textFull = textMode === 'tall' || rowUnfolded;
+  const descTextCls = !descMultiline
+    ? // flex-1 + min-w-24: the position text keeps the room, the chips beside it shrink first.
+      'truncate min-w-24 flex-1'
+    : `whitespace-pre-wrap break-words min-w-0 flex-1 ${textFull ? '' : 'line-clamp-2'}`;
+  const descAlignCls = descMultiline ? 'items-start leading-[18px]' : 'items-center';
 
   const meta = (data.metadata ?? {}) as Record<string, unknown>;
   const variant = (meta as { variant?: { label?: string; price?: number; index?: number } }).variant;
@@ -1154,27 +1369,42 @@ export function DescriptionCellRenderer(params: ICellRendererParams) {
     ? scopeRaw.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
     : [];
   const gaebLongText = getGaebLongText(meta);
-  const scopeHint = scopeSteps.length > 0 || gaebLongText ? (
+  // With the Langtext hidden, the (i) popover still lets it be read in place.
+  const longTextHidden = !!gaebLongText && !descMultiline;
+  const scopeHint = scopeSteps.length > 0 || longTextHidden ? (
     <>
-      {gaebLongText ? <ScopeOfWorkHint steps={[]} longText={gaebLongText} t={t} /> : null}
+      {longTextHidden ? <ScopeOfWorkHint steps={[]} longText={gaebLongText!} t={t} /> : null}
       {scopeSteps.length > 0 ? <ScopeOfWorkHint steps={scopeSteps} t={t} /> : null}
     </>
   ) : null;
-  // Langtext toggle on: the long text renders muted below the short text.
-  // Only built when the toggle is on and a long text exists (cheap otherwise).
-  const descBody = descMultiline && gaebLongText ? (
-    <span className={descTextCls}>
-      <span>{displayValue}</span>
-      <span
-        className="block mt-0.5 text-xs text-content-tertiary whitespace-pre-wrap break-words"
-        data-testid="boq-long-text-body"
-      >
-        {gaebLongText}
-      </span>
-    </span>
-  ) : (
-    <span className={descTextCls}>{displayValue}</span>
-  );
+  const descBody = <span className={descTextCls}>{displayValue}</span>;
+  const openTexts = ctx?.onOpenTextEditor && positionId
+    ? () => ctx.onOpenTextEditor!(positionId, 'long')
+    : undefined;
+  const editLabel = t('boq.edit_texts', { defaultValue: 'Edit Kurztext and Langtext' });
+  const longBlock = gaebLongText && descMultiline ? (
+    <LangtextBlock
+      text={gaebLongText}
+      clamp={!textFull}
+      onOpen={openTexts}
+      title={openTexts ? t('boq.langtext_dblclick_hint', { defaultValue: 'Double-click to edit the Langtext' }) : undefined}
+      className="mt-1"
+    />
+  ) : null;
+  const editBtn = openTexts ? <TextEditButton onOpen={openTexts} label={editLabel} /> : null;
+  // Kurztext line(s) on top, Langtext under it, the edit pencil at the right.
+  const withTexts = (head: JSX.Element): JSX.Element => {
+    if (!longBlock && !editBtn) return head;
+    return (
+      <div className={`flex w-full min-w-0 gap-1 ${descMultiline ? 'items-start py-[5px]' : 'items-center h-full'}`}>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {head}
+          {longBlock}
+        </div>
+        {editBtn}
+      </div>
+    );
+  };
 
   /* ── "V" icon — surfaces when EITHER:
    *     (a) at least one resource on this position carries cached
@@ -1381,15 +1611,17 @@ export function DescriptionCellRenderer(params: ICellRendererParams) {
 
   if (!hasVariant && !hasDefault) {
     if (!variantIconButton && !scopeHint && !breakdownPill && !provenanceChip && !provisChip) {
-      return descMultiline ? (
-        <span className="block w-full whitespace-pre-wrap break-words leading-snug overflow-y-auto max-h-full">
-          {displayValue}
-        </span>
-      ) : (
-        <span className="truncate">{displayValue}</span>
+      return withTexts(
+        descMultiline ? (
+          <span className={`block w-full leading-[18px] whitespace-pre-wrap break-words ${textFull ? '' : 'line-clamp-2'}`}>
+            {displayValue}
+          </span>
+        ) : (
+          <span className="truncate">{displayValue}</span>
+        ),
       );
     }
-    return (
+    return withTexts(
       <span className={`inline-flex ${descAlignCls} gap-1.5 min-w-0 max-w-full`}>
         {variantIconButton}
         {descBody}
@@ -1397,7 +1629,7 @@ export function DescriptionCellRenderer(params: ICellRendererParams) {
         {breakdownPill}
         {provisChip}
         {provenanceChip}
-      </span>
+      </span>,
     );
   }
 
@@ -1417,7 +1649,7 @@ export function DescriptionCellRenderer(params: ICellRendererParams) {
     // Variant choice is surfaced through the V button + the synthetic
     // VARIANT row inside the expanded resource panel \u2014 the blue
     // "Variant: <label>" pill that used to render here was redundant.
-    return (
+    return withTexts(
       <span className={`inline-flex ${descAlignCls} gap-1.5 min-w-0 max-w-full`}>
         {variantIconButton}
         {descBody}
@@ -1425,7 +1657,7 @@ export function DescriptionCellRenderer(params: ICellRendererParams) {
         {breakdownPill}
         {provisChip}
         {provenanceChip}
-      </span>
+      </span>,
     );
   }
 
@@ -1448,7 +1680,7 @@ export function DescriptionCellRenderer(params: ICellRendererParams) {
         : t('costs.variant_median_word', { defaultValue: 'median' }),
   });
 
-  return (
+  return withTexts(
     <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
       {variantIconButton}
       <span className="truncate min-w-0">{displayValue}</span>
@@ -1477,7 +1709,7 @@ export function DescriptionCellRenderer(params: ICellRendererParams) {
           </span>
         )}
       </span>
-    </span>
+    </span>,
   );
 }
 
@@ -1497,14 +1729,20 @@ export function OrdinalCellRenderer(params: ICellRendererParams) {
   // "instance" follows the master's definition but keeps its own ordinal &
   // quantity. Distinct styling + a tooltip showing the shared code and how
   // many positions share it.
-  const linkRole = data.link_role as 'master' | 'instance' | null | undefined;
+  const linkRole = data.link_role as 'master' | 'instance' | 'peer' | null | undefined;
   const refCode = (data.reference_code as string | null | undefined) ?? '';
   const linkedCount =
     typeof data.linked_instance_count === 'number'
       ? data.linked_instance_count
       : 0;
   const linkTooltip =
-    linkRole === 'master'
+    linkRole === 'peer'
+      ? t('boq.link_badge_peer', {
+          defaultValue:
+            'Linked occurrence - shares its rate and resources with {{count}} other line(s); an edit here reaches them',
+          count: linkedCount,
+        })
+      : linkRole === 'master'
       ? t('boq.link_badge_master', {
           defaultValue: 'Master of code {{code}} - {{count}} linked',
           code: refCode || (value as string),
@@ -1545,18 +1783,21 @@ export function OrdinalCellRenderer(params: ICellRendererParams) {
 
   return (
     <div className="flex items-center justify-end gap-1 overflow-hidden w-full">
-      {(linkRole === 'master' || linkRole === 'instance') && (
+      {(linkRole === 'master' || linkRole === 'instance' || linkRole === 'peer') && (
         <span
           className={`inline-flex h-4 shrink-0 items-center gap-0.5 rounded px-1 text-2xs font-semibold ${
             linkRole === 'master'
               ? 'bg-semantic-warning/15 text-semantic-warning'
-              : 'bg-oe-blue/10 text-oe-blue'
+              : linkRole === 'peer'
+                ? 'bg-oe-blue/15 text-oe-blue'
+                : 'bg-oe-blue/10 text-oe-blue'
           } cursor-help`}
           title={linkTooltip}
           aria-label={linkTooltip}
+          data-testid={linkRole === 'peer' ? 'boq-peer-link-badge' : undefined}
         >
           <Link2 size={9} />
-          {linkRole === 'master' && linkedCount > 0 ? linkedCount : null}
+          {(linkRole === 'master' || linkRole === 'peer') && linkedCount > 0 ? linkedCount : null}
         </span>
       )}
       <span className="text-xs font-mono truncate min-w-0">{value}</span>
@@ -5236,20 +5477,6 @@ export function ResourceFullWidthRenderer(params: ICellRendererParams) {
     return ctx.readOnly ? <div className="h-full w-full" {...INERT}>{row}</div> : row;
   }
 
-  // GAEB Langtext block above the resources of an expanded position.
-  if (data?._isLangtext) {
-    return (
-      <div
-        className="h-full w-full overflow-y-auto py-1.5 pr-4 text-xs text-content-secondary"
-        style={{ paddingLeft: leftPad }}
-        data-testid="boq-long-text-block"
-      >
-        <div className="oe-overline mb-0.5">{ctx.t('boq.gaeb_long_text', { defaultValue: 'Langtext' })}</div>
-        <div className="whitespace-pre-wrap break-words leading-snug">{data._langtext as string}</div>
-      </div>
-    );
-  }
-
   // Synthetic "abstract variant" header — surfaces the position-level
   // CWICR variant catalog as a visible row inside the resource panel.
   // V badge prominent + click anywhere reopens the position-level picker.
@@ -5455,6 +5682,7 @@ export function ResourceFullWidthRenderer(params: ICellRendererParams) {
 
 export function QuantityCellRenderer(params: ICellRendererParams) {
   const { data, value, context } = params;
+  const { t } = useTranslation();
   if (!data || data._isSection || data._isFooter) {
     // Footer rows (Direct Cost / Net Total / VAT / Gross Total) must not
     // display a numeric Qty — totals don't have a meaningful quantity (Bug 15).
@@ -5488,9 +5716,12 @@ export function QuantityCellRenderer(params: ICellRendererParams) {
   }
 
   const meta = (data.metadata ?? {}) as Record<string, unknown>;
-  const hasBimSource = !!meta.bim_qty_source;
   const hasPdfSource = !!meta.pdf_measurement_source;
   const hasDwgSource = !!meta.dwg_annotation_source;
+  // Quantity taken from linked model elements: provenance from the last link sync.
+  const linkRec = hasPdfSource || hasDwgSource ? null : readBimLinkRecord(meta);
+  const linkState = bimLinkState(linkRec);
+  const hasBimSource = !!meta.bim_qty_source || linkState !== null;
   const formulaSource = typeof meta.formula === 'string' ? meta.formula : null;
 
   let colorClass = '';
@@ -5502,8 +5733,12 @@ export function QuantityCellRenderer(params: ICellRendererParams) {
     colorClass = 'font-semibold text-semantic-warning';
     titleText = String(meta.dwg_annotation_source);
   } else if (hasBimSource) {
-    colorClass = 'font-semibold text-semantic-success';
-    titleText = String(meta.bim_qty_source);
+    colorClass = linkState === 'manual_kept' || linkState === 'no_quantity'
+      ? 'font-semibold text-semantic-warning'
+      : 'font-semibold text-semantic-success';
+    titleText = [meta.bim_qty_source ? String(meta.bim_qty_source) : '', linkRec ? bimLinkTooltip(linkRec, t) : '']
+      .filter(Boolean)
+      .join('\n');
   } else if (formulaSource) {
     // Issue #90: cells with a stored formula get a violet accent + the
     // formula string in the title so a user knows the qty is computed.
@@ -5543,6 +5778,15 @@ export function QuantityCellRenderer(params: ICellRendererParams) {
         className={`flex items-center justify-end gap-1 w-full h-full text-xs tabular-nums leading-[32px] ${colorClass}`}
         title={titleText}
       >
+        {linkState === 'manual_kept' && !ctx?.readOnly && data.id && (
+          <RestoreModelQuantityButton
+            positionId={String(data.id)}
+            boqId={(data.boq_id as string | undefined) ?? null}
+            manualQuantity={formatted}
+            modelQuantity={linkRec?.model_quantity}
+            unit={(data.unit as string | undefined) ?? ''}
+          />
+        )}
         <Icon className="w-3 h-3 opacity-80" aria-hidden="true" />
         <span>{formatted}</span>
       </span>
@@ -5994,6 +6238,8 @@ export function BimQtyPickerCellRenderer(params: ICellRendererParams) {
   const [showPicker, setShowPicker] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
+  // Issue #592: the formula panel over the elements of the section above.
+  const [inheritAnchor, setInheritAnchor] = useState<DOMRect | null>(null);
 
   const handleOpen = useCallback(() => {
     if (btnRef.current) {
@@ -6004,6 +6250,75 @@ export function BimQtyPickerCellRenderer(params: ICellRendererParams) {
 
   // A locked bill takes no writes: no picker and no linking.
   if (ctx?.readOnly) return null;
+
+  const ancestor = ctx?.positions ? findBimAncestor(ctx.positions, data.id as string) : null;
+  const ancestorModelId = ancestor
+    ? resolveRowModelId(ancestor.cad_model_id as string | null | undefined, ctx?.bimModelId)
+    : null;
+  const ownLinks = ctx?.quantityLinksByPosition?.get(data.id as string) ?? [];
+  const inheritLink = ownLinks.find((l) => l.element_source === 'inherit') ?? null;
+  const lineWarning = ctx?.quantityLinkWarnings?.lines.get(data.id as string) ?? null;
+  const sectionForPanel =
+    ancestor && ancestorModelId
+      ? {
+          id: ancestor.id,
+          ordinal: ancestor.ordinal,
+          description: ancestor.description,
+          cad_element_ids: elementIdsOf(ancestor),
+          cad_model_id: ancestorModelId,
+        }
+      : null;
+  const inheritPopover = sectionForPanel && inheritAnchor && (
+    <InheritQuantityPopover
+      anchorRect={inheritAnchor}
+      positionId={data.id}
+      boqId={ctx?.boqId}
+      section={sectionForPanel}
+      currentQuantity={typeof data.quantity === 'number' ? data.quantity : 0}
+      existing={inheritLink}
+      replaceOwn={!inheritLink && (hasBimLink || cadElementIds.length > 0 || ownLinks.length > 0)}
+      onClose={() => setInheritAnchor(null)}
+    />
+  );
+
+  // Under a BIM-linked section, a line without elements of its own takes its
+  // quantity from the section: one click opens the formula panel over them.
+  if (sectionForPanel && (inheritLink || (!hasBimLink && cadElementIds.length === 0))) {
+    const label = inheritLink
+      ? t('boq.ouvrage_edit_inherit', {
+          defaultValue: 'Quantity from the elements of {{section}}: edit the formula',
+          section: sectionForPanel.ordinal || sectionForPanel.description || '',
+        })
+      : t('boq.ouvrage_take_from_section_of', {
+          defaultValue: 'Take the quantity from the elements of {{section}}',
+          section: sectionForPanel.ordinal || sectionForPanel.description || '',
+        });
+    const title = lineWarning ? `${label}. ${warningText(t, lineWarning)}` : label;
+    return (
+      <div className="relative flex items-center justify-center h-full w-full">
+        <button
+          type="button"
+          onClick={(e) => setInheritAnchor(e.currentTarget.getBoundingClientRect())}
+          data-testid="boq-take-from-section"
+          className={`h-6 w-6 flex items-center justify-center rounded transition-colors cursor-pointer ${
+            inheritLink
+              ? 'text-semantic-success hover:bg-semantic-success-bg'
+              : 'text-content-quaternary opacity-60 hover:opacity-100 hover:text-oe-blue hover:bg-oe-blue/10'
+          }`}
+          title={title}
+          aria-label={title}
+        >
+          <Boxes size={14} />
+        </button>
+        {lineWarning && (
+          <span className="pointer-events-none absolute right-0 top-0">
+            <WarningTriangle title={warningText(t, lineWarning)} testId="boq-line-quantity-warning" />
+          </span>
+        )}
+        {inheritPopover}
+      </div>
+    );
+  }
 
   // No links yet: offer to pick elements in the project's model for this
   // position, the way in that used to exist only from the BIM side. Faint
@@ -6030,19 +6345,38 @@ export function BimQtyPickerCellRenderer(params: ICellRendererParams) {
     );
   }
 
+  const ownUnderSectionTitle = sectionForPanel
+    ? t('boq.ouvrage_own_under_section', {
+        defaultValue: 'This line has model elements of its own, under a section that has elements too',
+      })
+    : null;
   return (
-    <div className="flex items-center justify-center h-full w-full">
+    <div className="relative flex items-center justify-center h-full w-full">
       <button
         ref={btnRef}
         onClick={handleOpen}
         className="h-6 w-6 flex items-center justify-center rounded
                    text-semantic-success hover:text-semantic-success hover:bg-semantic-success-bg
                    dark:hover:bg-emerald-950/30 transition-colors cursor-pointer"
-        title={t('boq.pick_qty_from_bim', { defaultValue: 'Pick quantity from BIM' })}
+        title={ownUnderSectionTitle
+          ? `${t('boq.pick_qty_from_bim', { defaultValue: 'Pick quantity from BIM' })}. ${ownUnderSectionTitle}`
+          : t('boq.pick_qty_from_bim', { defaultValue: 'Pick quantity from BIM' })}
         aria-label={t('boq.pick_qty_from_bim', { defaultValue: 'Pick quantity from BIM' })}
       >
         <Ruler size={14} />
       </button>
+      {ownUnderSectionTitle && (
+        <span
+          className="pointer-events-none absolute right-0.5 top-1 h-1.5 w-1.5 rounded-full bg-oe-blue"
+          data-testid="boq-own-under-section-dot"
+        />
+      )}
+      {lineWarning && (
+        <span className="pointer-events-none absolute right-0 bottom-0">
+          <WarningTriangle title={warningText(t, lineWarning)} testId="boq-line-quantity-warning" />
+        </span>
+      )}
+      {inheritPopover}
       {showPicker && bimModelId && anchorRect && (
         <BIMQuantityPicker
           positionId={data.id}
@@ -6061,6 +6395,16 @@ export function BimQtyPickerCellRenderer(params: ICellRendererParams) {
             setShowPicker(false);
           }}
           onClose={() => setShowPicker(false)}
+          extraAction={sectionForPanel ? {
+            label: t('boq.ouvrage_take_elements_of', {
+              defaultValue: 'Take the elements of {{section}} instead',
+              section: sectionForPanel.ordinal || sectionForPanel.description || '',
+            }),
+            onClick: () => {
+              setShowPicker(false);
+              setInheritAnchor(anchorRect);
+            },
+          } : undefined}
         />
       )}
     </div>

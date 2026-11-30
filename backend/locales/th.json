@@ -1470,6 +1470,7 @@
         "status_archived": "จัดเก็บแล้ว",
         "subject": "ใบแจ้งปริมาณงาน",
         "tax_vat": "VAT",
+        "tax_included_in_prices": "{tax} รวมอยู่ในราคาแล้ว",
         "client": "ลูกค้า",
         "client_address": "ที่อยู่ลูกค้า",
         "project_number": "หมายเลขโครงการ",
@@ -1644,7 +1645,8 @@
         "no_rejections": "ไม่มีการปฏิเสธสินค้า",
         "sig_delivered_by": "ส่งมอบโดย",
         "counterparty_tax_id": "เลขประจำตัวผู้เสียภาษี",
-        "counterparty_address": "ที่อยู่"
+        "counterparty_address": "ที่อยู่",
+        "delivery_address": "ที่อยู่สำหรับจัดส่ง"
       },
       "labels": {
         "po_status": {
@@ -1717,7 +1719,8 @@
         "gross_settled": "จำนวนเงินรวมที่ชำระแล้ว",
         "no_withholding": "ไม่มีการหักเงินจากการชำระครั้งนี้",
         "counterparty_tax_id": "เลขประจำตัวผู้เสียภาษี",
-        "counterparty_address": "ที่อยู่"
+        "counterparty_address": "ที่อยู่",
+        "supply_date": "วันที่ส่งมอบ"
       },
       "labels": {
         "invoice_status": {
@@ -1786,6 +1789,81 @@
         "col_min": "ต่ำสุด",
         "col_max": "สูงสุด",
         "col_count": "ค่าที่วัด"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "แผนงาน (แผนภูมิแกนต์)",
+        "project": "โครงการ",
+        "schedule": "แผนงาน",
+        "baseline": "แผนฐาน",
+        "no_baseline": "ไม่มี",
+        "exported": "ส่งออกเมื่อ",
+        "data_date": "วันที่ข้อมูล",
+        "col_wbs": "WBS",
+        "col_activity": "กิจกรรม",
+        "col_start": "เริ่ม",
+        "col_finish": "สิ้นสุด",
+        "col_duration": "วัน",
+        "legend_current": "แผนปัจจุบัน",
+        "legend_progress": "ความคืบหน้า",
+        "legend_critical": "เส้นทางวิกฤต",
+        "legend_baseline": "แผนฐาน",
+        "legend_actual": "จริง",
+        "legend_milestone": "หมุดหมาย",
+        "legend_summary": "สรุป",
+        "week_short": "สัปดาห์ {n}",
+        "quarter_short": "ไตรมาส {n}",
+        "sheet_of": "แผ่นที่ {page} จาก {total}",
+        "no_activities": "แผนงานนี้ยังไม่มีกิจกรรม"
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "สัญญา",
+        "col_code": "รหัส",
+        "col_title": "เรื่อง",
+        "col_type": "ประเภทสัญญา",
+        "col_role": "ฝ่ายของสัญญา",
+        "col_counterparty": "คู่สัญญาอีกฝ่าย",
+        "col_original_value": "มูลค่าเดิม",
+        "col_total_value": "มูลค่าสัญญา",
+        "col_retention": "เงินประกันผลงาน",
+        "col_start": "วันที่เริ่ม",
+        "col_end": "วันที่สิ้นสุด",
+        "col_signed": "วันที่ลงนาม",
+        "line_code": "รหัส",
+        "line_description": "รายละเอียด",
+        "line_unit": "หน่วย",
+        "line_quantity": "ปริมาณ",
+        "line_unit_rate": "ราคาต่อหน่วย",
+        "lines": "ตารางมูลค่างาน",
+        "signer_company": "ในนามบริษัท"
+      },
+      "labels": {
+        "status": {
+          "draft": "ร่าง",
+          "active": "มีผลบังคับ",
+          "suspended": "ระงับชั่วคราว",
+          "completed": "เสร็จสมบูรณ์",
+          "terminated": "บอกเลิกสัญญา"
+        },
+        "type": {
+          "lump_sum": "ราคาเหมารวม",
+          "gmp": "GMP",
+          "cost_plus": "ต้นทุนบวกกำไร",
+          "tm": "ค่าแรงและวัสดุ",
+          "unit_price": "ราคาต่อหน่วย",
+          "design_build": "ออกแบบและก่อสร้าง",
+          "combination": "แบบผสม",
+          "remeasurement": "วัดปริมาณงานใหม่",
+          "framework": "สัญญากรอบ",
+          "call_off": "ใบสั่งตามสัญญากรอบ"
+        },
+        "party": {
+          "client": "สัญญากับผู้ว่าจ้าง",
+          "subcontractor": "สัญญาจ้างช่วง"
+        }
       }
     }
   },
@@ -2076,7 +2154,11 @@
       "notifications.portal.message_received.title": "มีข้อความใหม่ในพอร์ทัล",
       "notifications.portal.message_received.body": "{buyer_name} ส่งข้อความมา",
       "dispatch.notify.plan_title": "Your daily plan is ready",
-      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines."
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "การแจ้งเตือนการตรวจวัด",
+      "notifications.monitoring.action.title": "ระดับดำเนินการการตรวจวัด",
+      "notifications.monitoring.alarm.title": "สัญญาณเตือนการตรวจวัด",
+      "notifications.monitoring.crossed.body": "จุด {point}: {displacement} mm, {rate} mm/day."
     },
     "schedule_headers": {
       "headers": {
@@ -2693,5 +2775,30 @@
         "gap": "ส่วนต่าง"
       }
     }
-  }
+  },
+  "monitoring.crossed.fail": "จุด {id}: การเคลื่อนที่ {d} มม. หรืออัตรา {r} มม./วัน เกินระดับ {level}",
+  "monitoring.crossed.suggestion": "ตรวจสอบจุดและโครงสร้าง แล้วยืนยันการแจ้งเตือนพร้อมบันทึกหมายเหตุ",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "เตือน",
+  "monitoring.level.action": "การดำเนินการ",
+  "monitoring.level.alarm": "แจ้งเตือนฉุกเฉิน",
+  "monitoring.risk.title": "จุดเฝ้าระวัง {id} ที่ระดับ {level}",
+  "monitoring.risk.description": "การเคลื่อนที่ {d} มม. อัตรา {r} มม./วัน เทียบกับ {profile} ระบบเฝ้าระวังเปิดฉบับร่างไว้ กรุณาตรวจสอบและระบุผู้รับผิดชอบ",
+  "monitoring.report.title": "รายงานการแจ้งเตือนการเฝ้าระวัง",
+  "monitoring.report.project": "โครงการ",
+  "monitoring.report.crs": "ระบบพิกัด",
+  "monitoring.report.profile": "โปรไฟล์ค่าจำกัด",
+  "monitoring.report.generated": "สร้างเมื่อ",
+  "monitoring.report.point": "จุด",
+  "monitoring.report.baseline": "ค่าอ้างอิง (ม.)",
+  "monitoring.report.latest": "ค่าล่าสุด (ม.)",
+  "monitoring.report.displacement": "การเคลื่อนที่ (มม.)",
+  "monitoring.report.rate": "อัตรา (มม./วัน)",
+  "monitoring.report.level": "ระดับ",
+  "monitoring.report.acknowledged": "ยืนยันแล้ว",
+  "monitoring.report.counts": "แจ้งเตือนฉุกเฉิน: {alarm} · การดำเนินการ: {action} · เตือน: {alert} · OK: {ok}",
+  "monitoring.report.findings": "ข้อค้นพบ",
+  "monitoring.report.no_profile": "ไม่มีโปรไฟล์ กรุณาตั้งค่า",
+  "monitoring.report.ack_yes": "ใช่",
+  "monitoring.report.ack_no": "ไม่ใช่"
 }

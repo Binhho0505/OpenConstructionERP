@@ -67,6 +67,103 @@ const UNRELEASED: ChangelogEntry | null = null;
 // carry the long form and are left alone as the record of what shipped.
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '20.6.1',
+    date: '2026-11-30',
+    tag: 'FIX',
+    summary:
+      'The full Design editor fills the page and opens by default. Recurring lines in a bill can be linked so an edit on one reaches the others while each keeps its own quantity. The language step is denser and the dark logo shows on login and the client portal.',
+  },
+  {
+    version: '20.6.0',
+    date: '2026-11-29',
+    tag: 'NEW',
+    summary:
+      'DWG, BIM and PDF takeoff are redesigned with one-row headers and new start screens, and the cost database shows every resource variant with hours, crews and price dates. Lines under a model-linked section take their quantities from its elements, each with its own formula.',
+  },
+  {
+    version: '20.5.1',
+    date: '2026-11-28',
+    tag: 'FIX',
+    summary:
+      'Security fixes: equipment rentals check project access, imported documents stay inside their project, and dependencies are updated past known advisories. Bidders can send insurance certificates, and Excel imports flag numbers that would lose digits.',
+  },
+  {
+    version: '20.5.0',
+    date: '2026-11-27',
+    tag: 'NEW',
+    summary:
+      'Budgets split by cost type, orders book to a budget line, and invoices are checked against their commitment line by line. BOQ positions save as cost items, requisitions route by value, and actions a role cannot use stay visible with the reason.',
+  },
+  {
+    version: '20.4.1',
+    date: '2026-11-26',
+    tag: 'NEW',
+    summary:
+      'CVR reports roll up the WBS tree, claims and pay applications get a stage grid, and each commitment opens to the orders behind it. Resource price changes can be previewed before they apply, and menu layouts can be saved by name.',
+  },
+  {
+    version: '20.4.0',
+    date: '2026-11-25',
+    tag: 'NEW',
+    summary:
+      'Design numbers travel from brief and model to estimate, bill, RFQ and change order, and each one shows its source. Model quantities on BOQ positions can be traced and restored, and unlinked elements are listed.',
+  },
+  {
+    version: '20.3.0',
+    date: '2026-11-24',
+    tag: 'NEW',
+    summary:
+      'Data paths open on a plain-words overview with live numbers and the gaps that break the next step. Fourteen more modules show their real inputs and outputs, and forecasts and BIM to LV imports are checked by new validation rules.',
+  },
+  {
+    version: '20.2.1',
+    date: '2026-11-22',
+    tag: 'FIX',
+    summary:
+      'Every demo project opens Design with a confirmed brief and a model, and the editor explains a missing brief instead of loading forever.',
+  },
+  {
+    version: '20.2.0',
+    date: '2026-11-21',
+    tag: 'NEW',
+    summary:
+      'Design gets its own section, from brief and revisions to the estimate, with a full browser editor installed on demand. Every module page opens its data paths, and CRM gains account contacts, lead to deal in one click and revenue by month.',
+  },
+  {
+    version: '20.1.0',
+    date: '2026-11-21',
+    tag: 'NEW',
+    summary:
+      'Surveyors draw and edit points, lines and parcels on one plan shared by every survey screen, five site workflows run from field to payment, and tenders, bid packages and RFQs become one register. Data paths show who works where, live counts and the changes of the last 30 days.',
+  },
+  {
+    version: '20.0.1',
+    date: '2026-11-20',
+    tag: 'FIX',
+    summary: 'In the Docker setup with the bundled nginx, live presence connects as a WebSocket instead of retrying on 404.',
+  },
+  {
+    version: '20.0.0',
+    date: '2026-11-20',
+    tag: 'NEW',
+    summary:
+      'Awards hand their terms to the subcontract, one buyer can purchase for several projects, survey work gains geodesy and calculations, and every module shows where its data comes from and goes.',
+  },
+  {
+    version: '19.9.0',
+    date: '2026-11-19',
+    tag: 'NEW',
+    summary:
+      'Tender packages show their contents before they go out, bids entered by hand can be priced line by line, and drafts can be deleted. Contracts print to PDF and keep client and subcontract values apart, purchase orders can be edited by every role allowed to change them, the CRM tracks deal activities, and a family of survey modules arrives.',
+  },
+  {
+    version: '19.8.0',
+    date: '2026-11-17',
+    tag: 'NEW',
+    summary:
+      'The original estimate can be sealed behind the contract rates, and framework agreements price call-off orders from the agreed rates with a cap meter. A bill of quantities gets numbered revisions to open and compare, and a schedule exports as a printable Gantt PDF, keeps approved baselines B0 and B1, and round-trips through MS Project XML with a revision impact on the bill. Invoices and letters are issued from templates, supplier invoices arrive by scan-to-email or camera, subcontract pay applications run against the schedule of values and subcontract documents get required-document checks, and a module that no longer loads can\'t stop the application from starting. The cost database and the resource catalogue narrow by region, catalogue and category before ranking by meaning, and projects filter by phase and type.',
+  },
+  {
     version: '19.7.0',
     date: '2026-11-16',
     tag: 'NEW',

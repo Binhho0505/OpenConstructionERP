@@ -8,11 +8,11 @@ import { useTranslation } from 'react-i18next';
 import {
   X,
   Loader2,
-  Upload,
   AlertTriangle,
   ChevronDown,
   ChevronRight,
   FileSpreadsheet,
+  Download,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useToastStore } from '@/stores/useToastStore';
@@ -48,9 +48,10 @@ interface PreviewPosition {
   code: string;
   description: string;
   unit: string;
-  quantity: number | null;
-  unit_rate: number | null;
-  total: number | null;
+  quantity: string | number | null;
+  /** Money arrives as a decimal string ("12.50") so no precision is lost. */
+  unit_rate: string | number | null;
+  total: string | number | null;
   is_section: boolean;
 }
 
@@ -97,6 +98,10 @@ interface ImportPreviewDialogProps {
   onImported: () => void;
   /** Open the stored exchange report of a finished import. */
   onFidelityReport?: (reportId: string) => void;
+  /** A file chosen before the dialog opened; it is previewed at once. */
+  initialFile?: File | null;
+  /** Open the bill structuring tool on the freshly imported bill. */
+  onStructure?: () => void;
 }
 
 type Step = 'upload' | 'preview' | 'confirm';
@@ -126,14 +131,14 @@ const SUPPORTED_FORMATS = ['GAEB', 'Excel', 'PDF', 'CSV', 'XPWE'] as const;
 
 const MAX_PREVIEW_ROWS = 500;
 
-function fmtNumber(v: number | null | undefined): string {
-  if (v == null) return '';
-  return fmtFixed(v, 2);
+function fmtNumber(v: number | string | null | undefined): string {
+  if (v == null || v === '') return '';
+  return fmtFixed(typeof v === 'number' ? v : Number(v), 2);
 }
 
 /* ── Component ──────────────────────────────────────────────────────── */
 
-export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFidelityReport }: ImportPreviewDialogProps) {
+export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFidelityReport, initialFile, onStructure }: ImportPreviewDialogProps) {
   const [fidelityExpanded, setFidelityExpanded] = useState(false);
   const { t } = useTranslation();
   const addToast = useToastStore((s) => s.addToast);
@@ -248,8 +253,11 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
           const read = data.metadata?.column_mapping ?? {};
           setReadMapping(read);
           setColumnMapping(read);
-          // A header the importer could not read is fixed here, so open it.
-          setMappingExpanded(data.errors.some((e) => e.code === 'header_not_recognised'));
+          // Spreadsheet columns are what the user came to check, so show them open.
+          setMappingExpanded(
+            (data.metadata?.original_columns?.length ?? 0) > 0 ||
+              data.errors.some((e) => e.code === 'header_not_recognised'),
+          );
         }
         setStep('preview');
       } catch (err) {
@@ -385,7 +393,11 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
           count: imported,
         }),
         message: unmapped.length > 0 ? unmapped.map((w) => importIssueText(w, t, fmtNumber)).join('\n') : undefined,
-        action: fidelityAction,
+        action:
+          fidelityAction ??
+          (imported > 0 && onStructure
+            ? { label: t('boq.structure_title', { defaultValue: 'Structure the bill' }), onClick: onStructure }
+            : undefined),
       });
 
       onImported();
@@ -419,7 +431,19 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
       setJobProgress(null);
       jobWaitRef.current = null;
     }
-  }, [file, boqId, addToast, t, onImported, onClose, previewedMapping, reviewMutation]);
+  }, [file, boqId, addToast, t, onImported, onStructure, onClose, previewedMapping, reviewMutation]);
+
+  const preloaded = useRef<File | null>(null);
+  useEffect(() => {
+    if (!open) {
+      preloaded.current = null;
+      return;
+    }
+    if (initialFile && preloaded.current !== initialFile) {
+      preloaded.current = initialFile;
+      void handleFile(initialFile);
+    }
+  }, [open, initialFile, handleFile]);
 
   /* ── Drag & drop handlers ───────────────────────────────────────── */
 
@@ -504,7 +528,7 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
                     : 'border-border-light hover:border-oe-blue hover:bg-oe-blue/5'
                 }`}
               >
-                <Upload size={24} className="text-content-tertiary" />
+                <Download size={24} className="text-content-tertiary" />
                 <span className="text-sm font-medium">
                   {t('boq.import_preview.drop_zone', { defaultValue: 'Drop file here or click to browse' })}
                 </span>

@@ -126,6 +126,8 @@ class PurchaseOrder(Base):
     invoice_tolerance_pct: Mapped[str | None] = mapped_column(String(20), nullable=True)
     invoice_tolerance_abs: Mapped[str | None] = mapped_column(String(50), nullable=True)
     payment_terms: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Where the goods go (site, gate, contact); printed on the order the supplier receives.
+    delivery_address: Mapped[str | None] = mapped_column(String(500), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
     metadata_: Mapped[dict] = mapped_column(  # type: ignore[assignment]
@@ -207,6 +209,11 @@ class PurchaseOrderItem(Base):
     # ── Cost Spine linkage (v6.4) ────────────────────────────────────────
     # Additive nullable link to the cost line this PO item commits against.
     cost_line_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+    # The budget line (cost code x cost type) the buyer booked this line to.
+    # When set, the line's committed value rolls into that budget line rather
+    # than being shared over every budget line of its cost line. Plain GUID, no
+    # FK: cost control is another module.
+    budget_line_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # The requisition line this order line was converted from (issue #516).
     # Written only by the requisition-to-order conversion and carried through
@@ -627,6 +634,8 @@ class ProcurementProjectSettings(Base):
     outside purchasing system orders, and OCERP only reconciles what it
     reports). Award subscribers read it and draft no order when it is
     ``external``. ``default_approval_chain`` is copied onto new requisitions.
+    ``approval_bands`` (``{"currency", "bands": [{"from_amount", "approvers"}]}``)
+    adds approvers at submission once the requisition value crosses a band.
     """
 
     __tablename__ = "oe_procurement_project_settings"
@@ -634,6 +643,7 @@ class ProcurementProjectSettings(Base):
     project_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False, unique=True, index=True)
     order_owner: Mapped[str] = mapped_column(String(20), nullable=False, default="ocerp", server_default="ocerp")
     default_approval_chain: Mapped[list | None] = mapped_column(JSON, nullable=True)  # type: ignore[assignment]
+    approval_bands: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # type: ignore[assignment]
     updated_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     def __repr__(self) -> str:

@@ -51,16 +51,21 @@ import { useToastStore } from '@/stores/useToastStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { useCostDatabaseStore, REGION_MAP } from '@/stores/useCostDatabaseStore';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { useHasPermission } from '@/shared/lib/permissionGates';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import type { CostItemMetadata, CertaintyBadge as CertaintyBadgeData, CostCatalog } from './api';
 import { buildBoqPositionDraft, massEffectiveUnitRate, type FullCostItem } from './addToBoqHelpers';
 import { componentDisplayNumbers } from './costComponentDisplay';
-import { fetchUsageCounts, fetchCostCatalogs } from './api';
+import { CostResourceTable } from './CostResourceTable';
+import { CostItemFactStrip, LaborHoursSplit, ScopeOfWork, scopeSteps } from './CostItemFacts';
+import { fetchUsageCounts, fetchUsageStats, fetchCostCatalogs } from './api';
+import type { AppliedRateStats } from './api';
 import { CatalogsSection } from './CatalogsSection';
 import { CostDatabaseInvite } from './CostDatabaseInvite';
 import { CustomCategoryList } from './CustomCategoryList';
 import { costsGuide } from './costsGuide';
-import { UsageBadge } from './UsageBadge';
+import { AppliedRateSpread, UsageBadge } from './UsageBadge';
 import { EscalationCalculator } from './EscalationCalculator';
 import { RegionalAdjustPanel } from './RegionalAdjustPanel';
 import { useDemoScope } from '@/shared/lib/useDemoScope';
@@ -92,6 +97,13 @@ interface CostComponent {
   /** Frequently absent — derive as quantity × unit_rate when missing. */
   cost?: number | string;
   type: 'material' | 'labor' | 'equipment' | 'operator' | 'electricity' | 'other';
+  /** Abstract-resource price options (full detail payload only). */
+  available_variants?: import('./api').CostVariant[] | null;
+  available_variant_stats?: import('./api').VariantStats | null;
+  /** Machine class of an equipment line (CWICR). */
+  machine_class?: string;
+  /** Grade of an operator line (CWICR). */
+  grade?: string;
 }
 
 interface CostItem {
@@ -124,6 +136,8 @@ interface CostItem {
   /** Mass-rate basis: 't' (rate per tonne), 'kg' (per kg), or '' (priced
    *  per unit). When set, ``rate`` is the per-tonne/per-kg figure. */
   mass_basis?: string;
+  /** ISO date the rate's price level refers to (detail payload). */
+  price_as_of?: string | null;
 }
 
 /** Sources whose rows the user owns and may edit / delete inline. Regional
@@ -842,6 +856,12 @@ export function CostsPage() {
         try {
           const params = new URLSearchParams({ q: debouncedQuery, limit: String(pageSize) });
           if (region) params.set('region', region);
+          // Narrowed in SQL first, then ranked by meaning within the subset (#562).
+          if (category) params.set('category', category);
+          if (classificationPath) params.set('classification_path', classificationPath);
+          if (catalogId) params.set('catalog_id', catalogId);
+          if (unit) params.set('unit', unit);
+          if (source) params.set('source', source);
           const results = await apiGet<Array<Record<string, unknown>>>(`/v1/costs/vector/search/?${params}`);
           // Wrap in CostSearchResponse format
           return {
@@ -888,6 +908,11 @@ export function CostsPage() {
     placeholderData: (prev) => prev,
   });
 
+  // Edit needs costs.update and delete costs.delete; the backend refuses the rest with 403.
+  const canUpdateCosts = useHasPermission('costs.update');
+  const canDeleteCosts = useHasPermission('costs.delete');
+  const editReason = useRoleReason(canUpdateCosts, 'editor');
+  const deleteReason = useRoleReason(canDeleteCosts, 'manager');
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiDelete(`/v1/costs/${id}`),
     onSuccess: () => {
@@ -977,6 +1002,14 @@ export function CostsPage() {
   const { data: usageCounts } = useQuery<Record<string, number>>({
     queryKey: ['costs', 'usage', 'batch', certaintyKey],
     queryFn: () => fetchUsageCounts(visibleIds),
+    enabled: visibleIds.length > 0,
+    staleTime: 30_000,
+    retry: 1,
+  });
+  // Min / average / max of the rates BOQ lines applied each visible item at.
+  const { data: usageStats } = useQuery<Record<string, AppliedRateStats>>({
+    queryKey: ['costs', 'usage', 'stats', certaintyKey],
+    queryFn: () => fetchUsageStats(visibleIds),
     enabled: visibleIds.length > 0,
     staleTime: 30_000,
     retry: 1,
@@ -1210,7 +1243,7 @@ export function CostsPage() {
             <Button
               variant="primary"
               size="sm"
-              icon={<Upload size={14} />}
+              icon={<Download size={14} />}
               onClick={() => navigate('/costs/import')}
               data-guide="costs-import"
             >
@@ -1233,7 +1266,7 @@ export function CostsPage() {
                   exportMutation.isPending ? (
                     <Loader2 size={14} className="animate-spin" />
                   ) : (
-                    <Download size={14} />
+                    <Upload size={14} />
                   )
                 }
                 onClick={() => exportMutation.mutate()}
@@ -1724,6 +1757,7 @@ export function CostsPage() {
                         isFavourite={favourites.has(item.id)}
                         band={certaintyById.get(item.id) ?? null}
                         usageCount={usageCounts?.[item.id] ?? 0}
+                        rateStats={usageStats?.[item.id] ?? null}
                         regionCurrency={regionCurrency}
                         onSelect={() => toggleSelect(item.id)}
                         onToggle={() => setExpandedId(isExpanded ? null : item.id)}
@@ -1731,6 +1765,8 @@ export function CostsPage() {
                         onBenchmark={() => handleBenchmark(item)}
                         onToggleFavourite={() => toggleFavourite(item.id)}
                         onDelete={(id) => deleteMutation.mutate(id)}
+                        editReason={editReason}
+                        deleteReason={deleteReason}
                         onEdit={() => setEditItem(item)}
                         fmt={fmt}
                         fmtMoney={fmtMoney}
@@ -3325,6 +3361,13 @@ function CostVariantDetail({
 
   const canCollapse = sorted.length > COLLAPSED_LIMIT;
   const [expanded, setExpanded] = useState(false);
+  // A zero or missing per-unit price means "unknown", not free: drop the
+  // column when no variant carries one, otherwise print a dash.
+  const perUnitOf = (v: import('./api').CostVariant) => {
+    const n = Number(v.price_per_unit);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const hasPerUnit = sorted.some((v) => perUnitOf(v) !== null);
 
   // Visible slice — top N, but always keep the median row in view by
   // splicing it in if the natural top-N would have hidden it.
@@ -3368,6 +3411,11 @@ function CostVariantDetail({
           </span>
         )}
       </div>
+      {stats.common_start && (
+        <div className="mb-1.5 truncate text-xs font-medium text-content-secondary" title={stats.common_start}>
+          {stats.common_start}
+        </div>
+      )}
 
       {/* Compact stat chip strip — replaces the old KvList block */}
       <div className="mb-2 flex flex-wrap items-center gap-x-1 gap-y-1 text-2xs tabular-nums text-content-secondary">
@@ -3415,9 +3463,13 @@ function CostVariantDetail({
               <th className="text-right">
                 {t('costs.rate', { defaultValue: 'Rate' })}
               </th>
-              <th className="text-right">
-                {t('costs.variant_per_unit', { defaultValue: 'Per unit' })}
-              </th>
+              {hasPerUnit && (
+                <th className="whitespace-nowrap text-right">
+                  {stats.per_unit
+                    ? t('costs.per_unit', { defaultValue: 'per {{unit}}', unit: stats.per_unit })
+                    : t('costs.variant_per_unit', { defaultValue: 'Per unit' })}
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -3439,12 +3491,14 @@ function CostVariantDetail({
                       )}
                     </div>
                   </td>
-                  <td className="text-right tabular-nums font-semibold">
+                  <td className="whitespace-nowrap text-right tabular-nums font-semibold">
                     {fmt(v.price)}
                   </td>
-                  <td className="text-right tabular-nums text-content-secondary">
-                    {v.price_per_unit != null ? fmt(v.price_per_unit) : '—'}
-                  </td>
+                  {hasPerUnit && (
+                    <td className="whitespace-nowrap text-right tabular-nums text-content-secondary">
+                      {perUnitOf(v) !== null ? fmt(perUnitOf(v)!) : '—'}
+                    </td>
+                  )}
                 </tr>
               );
             })}
@@ -3468,6 +3522,14 @@ function CostVariantDetail({
           </button>
         </div>
       )}
+      {stats.scale != null && stats.scale > 0 && (
+        <p className="mt-1.5 text-2xs text-content-tertiary">
+          {t('costs.variant_scale_note', {
+            defaultValue: 'The base lists these prices on another price level; they are shown multiplied by {{factor}} to match its rates.',
+            factor: fmtFixed(stats.scale, 3),
+          })}
+        </p>
+      )}
     </div>
   );
 }
@@ -3483,6 +3545,7 @@ function CostItemRow({
   isFavourite,
   band,
   usageCount,
+  rateStats,
   regionCurrency,
   onSelect,
   onToggle,
@@ -3491,6 +3554,8 @@ function CostItemRow({
   onToggleFavourite,
   onDelete,
   onEdit,
+  editReason,
+  deleteReason,
   fmt,
   fmtMoney,
   t,
@@ -3506,6 +3571,8 @@ function CostItemRow({
   /** How many estimate (BOQ) positions this item is used in (page-level
    *  batch fetch). 0 = not yet used. */
   usageCount: number;
+  /** Spread of the rates BOQ lines applied this item at (page-level batch). */
+  rateStats: AppliedRateStats | null;
   /** Active region's currency — fallback when the row's own is empty. */
   regionCurrency: string;
   onSelect: () => void;
@@ -3519,6 +3586,9 @@ function CostItemRow({
   /** Open the inline editor - only offered for user-owned rows (source
    *  manual / file_import / custom). */
   onEdit?: () => void;
+  /** Set when the role cannot edit or delete: the control stays, disabled, saying who can. */
+  editReason?: string;
+  deleteReason?: string;
   fmt: (n: number) => string;
   /** Currency-aware money formatter — renders the ISO code with the figure. */
   fmtMoney: (n: number, currency?: string | null) => string;
@@ -3538,6 +3608,23 @@ function CostItemRow({
     staleTime: 5 * 60_000,
   });
   const detail: CostItem = fullItem ?? item;
+
+  // The costs table can be wider than its horizontal scroller (narrow
+  // screens, open category tree). Pin the detail panel to the visible width
+  // so its right-hand figures never sit off-screen.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [panelWidth, setPanelWidth] = useState<number | null>(null);
+  useEffect(() => {
+    if (!isExpanded) return undefined;
+    const scroller = panelRef.current?.closest('.overflow-x-auto') as HTMLElement | null;
+    if (!scroller) return undefined;
+    const update = () => setPanelWidth(scroller.clientWidth);
+    update();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(update);
+    ro.observe(scroller);
+    return () => ro.disconnect();
+  }, [isExpanded]);
 
   const meta = detail.metadata_ ?? {};
   // Cost-summary numbers for the breakdown cards. CWICR rows carry these in
@@ -3570,7 +3657,8 @@ function CostItemRow({
   const variantStats = meta.variant_stats;
   const variantCount = variantStats?.count ?? 0;
   const hasVariants = variantCount >= 2;
-  const isExpandable = hasComponents || hasVariants;
+  const steps = scopeSteps(meta);
+  const isExpandable = hasComponents || hasVariants || steps.length > 0;
 
   // Classify components by type
   const materials = (detail.components ?? []).filter((c) => c.type === 'material');
@@ -3676,6 +3764,10 @@ function CostItemRow({
               </Badge>
             )}
           </div>
+          <AppliedRateSpread
+            stats={rateStats}
+            format={(amount) => fmtMoney(Number(amount), rateStats?.currency || rowCurrency)}
+          />
         </td>
         <td className="px-4 py-3 text-center">
           {cls.collection || cls.code || cls.din276 ? (
@@ -3722,8 +3814,10 @@ function CostItemRow({
               <>
                 <button
                   onClick={(e) => { e.stopPropagation(); onEdit?.(); }}
-                  title={t('common.edit', { defaultValue: 'Edit' })}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-content-tertiary hover:text-oe-blue-text hover:bg-oe-blue-subtle transition-colors"
+                  disabled={!!editReason}
+                  aria-label={t('common.edit', { defaultValue: 'Edit' })}
+                  title={editReason ?? t('common.edit', { defaultValue: 'Edit' })}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-content-tertiary hover:text-oe-blue-text hover:bg-oe-blue-subtle transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-content-tertiary"
                 >
                   <Pencil size={14} />
                 </button>
@@ -3736,8 +3830,10 @@ function CostItemRow({
                     });
                     if (ok) onDelete?.(item.id);
                   }}
-                  title={t('common.delete', { defaultValue: 'Delete' })}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-content-tertiary hover:text-semantic-error hover:bg-semantic-error-bg transition-colors"
+                  disabled={!!deleteReason}
+                  aria-label={t('common.delete', { defaultValue: 'Delete' })}
+                  title={deleteReason ?? t('common.delete', { defaultValue: 'Delete' })}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-content-tertiary hover:text-semantic-error hover:bg-semantic-error-bg transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-content-tertiary"
                 >
                   <Trash2 size={14} />
                 </button>
@@ -3751,7 +3847,11 @@ function CostItemRow({
       {isExpanded && isExpandable && (
         <tr>
           <td colSpan={7} className="p-0">
-            <div className="bg-surface-secondary/30 border-t border-b border-border-light px-6 py-4 animate-fade-in">
+            <div
+              ref={panelRef}
+              style={panelWidth ? { width: panelWidth } : undefined}
+              className="sticky left-0 bg-surface-secondary/30 border-t border-b border-border-light px-3 py-4 sm:px-6 animate-fade-in"
+            >
               {/* Breadcrumb — wraps instead of overflowing */}
               {breadcrumb && (
                 <div className="mb-3 flex flex-wrap items-center gap-x-1 gap-y-0.5">
@@ -3765,6 +3865,8 @@ function CostItemRow({
                     ))}
                 </div>
               )}
+
+              <CostItemFactStrip meta={meta} classification={detail.classification ?? cls} priceAsOf={detail.price_as_of} t={t} />
 
               {/* Variant detail — abstract-resource price options behind this rate */}
               {hasVariants && variantStats && (
@@ -3800,10 +3902,11 @@ function CostItemRow({
                       {t('costs.workers_per_unit', { defaultValue: '{{count}} workers/unit', count: workers })}
                     </div>
                   )}
+                  <LaborHoursSplit meta={meta} t={t} />
                 </div>
                 <div className="rounded-lg bg-surface-primary border border-border-light p-3">
                   <div className="flex items-center gap-1.5 mb-1">
-                    <Hammer size={12} className="text-blue-500" />
+                    <Hammer size={12} className="text-oe-blue" />
                     <span className="oe-overline">
                       {t('costs.component_equipment', { defaultValue: 'Equipment' })}
                     </span>
@@ -3859,7 +3962,7 @@ function CostItemRow({
                     )}
                     {equipmentCost > 0 && (
                       <div
-                        className="h-full bg-blue-400"
+                        className="h-full bg-oe-blue"
                         style={{ width: `${pct(equipmentCost)}%` }}
                         title={`${t('costs.component_equipment', { defaultValue: 'Equipment' })}: ${money(equipmentCost)}`}
                       />
@@ -3881,7 +3984,7 @@ function CostItemRow({
                     )}
                     {equipmentCost > 0 && (
                       <span className="flex items-center gap-1">
-                        <span className="h-2 w-2 rounded-full bg-blue-400" />
+                        <span className="h-2 w-2 rounded-full bg-oe-blue" />
                         {t('costs.component_equipment', { defaultValue: 'Equipment' })} {fmtPercent(pct(equipmentCost), 0)}
                       </span>
                     )}
@@ -3896,75 +3999,14 @@ function CostItemRow({
               )}
 
               {/* Resource table */}
-              <div className="rounded-lg border border-border-light overflow-hidden">
-                <table className="oe-table-compact w-full table-fixed">
-                  <thead>
-                    <tr className="bg-surface-tertiary">
-                      <th className="truncate">
-                        {t('costs.resource', { defaultValue: 'Resource' })}
-                      </th>
-                      <th className="w-16">
-                        {t('costs.type', { defaultValue: 'Type' })}
-                      </th>
-                      <th className="w-16">
-                        {t('boq.unit', { defaultValue: 'Unit' })}
-                      </th>
-                      <th className="text-right w-20">
-                        {t('costs.qty', { defaultValue: 'Qty' })}
-                      </th>
-                      <th className="text-right w-24">
-                        {t('costs.unit_rate', { defaultValue: 'Unit Rate' })}
-                      </th>
-                      <th className="text-right w-24">
-                        {t('costs.cost', { defaultValue: 'Cost' })}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detail.components.map((comp, i) => {
-                      const TYPE_COLOR_MAP: Record<string, string> = {
-                        labor: 'text-semantic-warning bg-semantic-warning-bg',
-                        material: 'text-semantic-success bg-semantic-success-bg',
-                        equipment: 'text-blue-600 bg-blue-50',
-                        operator: 'text-violet-600 bg-violet-50',
-                        electricity: 'text-cyan-600 bg-cyan-50',
-                        other: 'text-content-secondary bg-surface-secondary',
-                      };
-                      // Component numbers arrive as Decimal-strings and `cost`
-                      // is often absent; coerce + derive so `.toFixed` never
-                      // runs on a string (that TypeError crashed the row) and
-                      // the Cost column shows a real figure, not a dash.
-                      const { qty, unitRate, lineCost } = componentDisplayNumbers(comp);
-                      const compType = comp.type || 'other';
-                      const typeColor = TYPE_COLOR_MAP[compType] || 'text-content-secondary bg-surface-secondary';
-                      const typeLabel = t(`costs.component_${compType}`, { defaultValue: compType.charAt(0).toUpperCase() + compType.slice(1) });
-                      return (
-                        <tr key={`${comp.name}-${compType}-${i}`} className="hover:bg-surface-secondary/30">
-                          <td className="truncate" title={comp.name}>{comp.name}</td>
-                          <td>
-                            <span className={`inline-block text-2xs font-medium px-1.5 py-0.5 rounded ${typeColor}`}>
-                              {typeLabel}
-                            </span>
-                          </td>
-                          <td className="text-content-tertiary">
-                            {comp.unit_localized || comp.unit || '—'}
-                          </td>
-                          <td className="text-right tabular-nums text-content-secondary">
-                            {qty > 0 ? fmtFixed(qty, 2) : '—'}
-                          </td>
-                          <td className="text-right tabular-nums text-content-secondary">
-                            {unitRate > 0 ? money(unitRate) : '—'}
-                          </td>
-                          <td className="text-right tabular-nums font-medium">
-                            {lineCost > 0 ? money(lineCost) : '—'}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <CostResourceTable components={detail.components} money={money} t={t} />
               </>
+              )}
+
+              {steps.length > 0 && (
+                <div className={hasComponents ? 'mt-4' : ''}>
+                  <ScopeOfWork steps={steps} t={t} />
+                </div>
               )}
 
               {/* All Properties */}
@@ -3972,7 +4014,7 @@ function CostItemRow({
                 <summary className="text-2xs font-medium text-content-tertiary cursor-pointer hover:text-content-secondary transition-colors select-none">
                   {t('costs.all_properties_n_fields', {
                     defaultValue: 'All properties ({{count}} fields)',
-                    count: Object.keys(cls).length + Object.keys(meta).length + 5,
+                    count: Object.keys(cls).length + Object.values(meta).filter((v) => v !== null && typeof v !== 'object').length + 5,
                   })}
                 </summary>
                 <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1.5 text-2xs">
@@ -3993,7 +4035,7 @@ function CostItemRow({
                   ))}
 
                   {/* Metadata (cost breakdown) */}
-                  {Object.entries(meta).map(([k, v]) => (
+                  {Object.entries(meta).filter(([, v]) => v !== null && typeof v !== 'object').map(([k, v]) => (
                     <div key={k} className="flex justify-between">
                       <span className="text-content-quaternary">{k.replace(/_/g, ' ')}</span>
                       <span className="text-content-secondary tabular-nums">
@@ -4225,7 +4267,7 @@ function ComparePanel({
                   <tr>
                     <td className="pr-4 text-content-tertiary font-medium">
                       <div className="flex items-center gap-1">
-                        <Hammer size={12} className="text-blue-500" />
+                        <Hammer size={12} className="text-oe-blue" />
                         {t('costs.equipment', { defaultValue: 'Equipment' })}
                       </div>
                     </td>

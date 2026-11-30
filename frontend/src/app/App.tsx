@@ -5,7 +5,7 @@ import { Suspense, lazy, useState, useCallback, useEffect, useLayoutEffect, useC
 import { Routes, Route, Navigate, Outlet, useLocation, useMatch, useParams } from 'react-router-dom';
 import { AppLayout } from './layout';
 import { DashboardPage } from '@/features/dashboard';
-import { LoginPage, RegisterPage, ForgotPasswordPage, ResetPasswordPage, AuthedHome } from '@/features/auth';
+import { LoginPage, RegisterPage, ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage, AuthedHome } from '@/features/auth';
 import { ProjectsPage, CreateProjectPage, ProjectDetailPage, ProjectSettingsPage } from '@/features/projects';
 // Import the lightweight BOQ pages from their source modules directly,
 // NOT via the `@/features/boq` barrel.  The barrel re-exports
@@ -41,6 +41,7 @@ import { applyComfort, readComfort } from '@/shared/lib/comfort';
 import { applyMenu } from '@/shared/lib/menuAppearance';
 import { useBrandingStore } from '@/stores/useBrandingStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
+import { useModuleStore } from '@/stores/useModuleStore';
 import { hydrateInfoBlocksFromServer } from '@/stores/useInfoBlockPrefsStore';
 import { useViewModeDefault } from './layout/useViewModeDefault';
 import { ddcVerifyIntegrity, ddcInjectMeta, DDC_ORIGIN } from '@/shared/lib/ddc-integrity';
@@ -124,6 +125,9 @@ const ReportsPage = lazy(() =>
 );
 const CatalogPage = lazy(() =>
   import('@/features/catalog/CatalogPage').then((m) => ({ default: m.CatalogPage }))
+);
+const ProjectCataloguePage = lazy(() =>
+  import('@/features/project-catalogue').then((m) => ({ default: m.ProjectCataloguePage }))
 );
 const AdvisorPage = lazy(() =>
   import('@/features/ai/AdvisorPage').then((m) => ({ default: m.AdvisorPage }))
@@ -440,6 +444,9 @@ const GovernancePage = lazy(() =>
 const ArchitectureMapPage = lazy(() =>
   import('@/features/architecture/ArchitectureMapPage').then((m) => ({ default: m.ArchitectureMapPage }))
 );
+const DataPathsPage = lazy(() =>
+  import('@/features/data-paths/DataPathsPage').then((m) => ({ default: m.DataPathsPage }))
+);
 const ProjectIntelligencePage = lazy(() =>
   import('@/features/project-intelligence/ProjectIntelligencePage').then((m) => ({ default: m.ProjectIntelligencePage }))
 );
@@ -548,11 +555,26 @@ const ResourceLevelingPage = lazy(() =>
 const ContractsPage = lazy(() =>
   import('@/features/contracts').then((m) => ({ default: m.ContractsPage }))
 );
+const FrameworkRegisterPage = lazy(() =>
+  import('@/features/framework-agreements').then((m) => ({ default: m.FrameworkRegisterPage }))
+);
+const FrameworkAgreementPage = lazy(() =>
+  import('@/features/framework-agreements').then((m) => ({ default: m.FrameworkAgreementPage }))
+);
+const CentralPurchasingPage = lazy(() =>
+  import('@/features/central-purchasing').then((m) => ({ default: m.CentralPurchasingPage }))
+);
+const CentralPurchasingBundlePage = lazy(() =>
+  import('@/features/central-purchasing').then((m) => ({ default: m.BundlePage }))
+);
 const PaymentClockPage = lazy(() =>
   import('@/features/payment-clock').then((m) => ({ default: m.PaymentClockPage }))
 );
 const TaxWithholdingPage = lazy(() =>
   import('@/features/tax-withholding').then((m) => ({ default: m.TaxWithholdingPage }))
+);
+const ChinaTaxPage = lazy(() =>
+  import('@/features/china-tax').then((m) => ({ default: m.ChinaTaxPage }))
 );
 const LegalEntitiesPage = lazy(() =>
   import('@/features/legal-entities').then((m) => ({ default: m.LegalEntitiesPage }))
@@ -664,6 +686,10 @@ const PropertyDevDashboardFullView = lazy(() =>
 const BidManagementPage = lazy(() =>
   import('@/features/bid-management').then((m) => ({ default: m.BidManagementPage }))
 );
+const EstimateArchivePage = lazy(() =>
+  import('@/features/estimate-archive').then((m) => ({ default: m.EstimateArchivePage })),
+);
+const SealPage = lazy(() => import('@/features/estimate-archive').then((m) => ({ default: m.SealPage })));
 const WinLossPage = lazy(() => import('@/features/win-loss').then((m) => ({ default: m.WinLossPage })));
 const VariationsPage = lazy(() =>
   import('@/features/variations').then((m) => ({ default: m.VariationsPage }))
@@ -917,6 +943,15 @@ const RebarSchedulePage = lazy(() =>
 );
 const RFQBiddingPage = lazy(() =>
   import('@/features/rfq-bidding').then((m) => ({ default: m.RFQBiddingPage }))
+);
+const TendersPage = lazy(() =>
+  import('@/features/tenders').then((m) => ({ default: m.TendersPage }))
+);
+const TenderCardPage = lazy(() =>
+  import('@/features/tenders').then((m) => ({ default: m.TenderCardPage }))
+);
+const LegacyTenderRedirect = lazy(() =>
+  import('@/features/tenders').then((m) => ({ default: m.LegacyTenderRedirect }))
 );
 const SavedViewsPage = lazy(() =>
   import('@/features/saved-views').then((m) => ({ default: m.SavedViewsPage }))
@@ -1269,6 +1304,13 @@ export default function App() {
     }
   }, [isAuthenticated]);
 
+  // Enabled modules are saved per account, so a new browser has to ask for
+  // them before routes of locally-off modules can answer (they wait meanwhile).
+  useEffect(() => {
+    if (isAuthenticated) void useModuleStore.getState().syncFromServer();
+    else useModuleStore.getState().resetServerLoaded();
+  }, [isAuthenticated]);
+
   // Onboarding-tour migration (one-shot). The app used to mount two
   // parallel tour systems — `OnboardingTour` (storage key
   // `oe_tour_completed`, underscore) and `ProductTour` (storage key
@@ -1399,6 +1441,8 @@ export default function App() {
             any link end a session. The page drops the local session itself
             once the reset succeeds. */}
         <Route path="/auth/reset" element={<ResetPasswordPage />} />
+        {/* Sign-up confirmation link (emailed, or copied by an admin from Users). */}
+        <Route path="/auth/verify-email" element={<VerifyEmailPage />} />
 
         {/* Onboarding — full-screen, no layout */}
         <Route path="/onboarding" element={
@@ -1488,6 +1532,7 @@ export default function App() {
         <Route path="/costs/import" element={<P title="Import Cost Database"><ImportDatabasePage /></P>} />
 
         <Route path="/catalog" element={<P title="Resource Catalog"><CatalogPage /></P>} />
+        <Route path="/project-catalogue" element={<P title="Project Catalogue"><ProjectCataloguePage /></P>} />
         <Route path="/cost-explorer" element={<P title="Cost Explorer"><CostExplorerPage /></P>} />
 
         <Route path="/rom-estimate" element={<P title="Conceptual Estimate"><RomEstimatePage /></P>} />
@@ -1558,7 +1603,13 @@ export default function App() {
         <Route path="/forms" element={<P title="Forms & checklists"><FormsPage /></P>} />
 
         <Route path="/funding" element={<P title="Public Funding"><FundingPage /></P>} />
-        <Route path="/tendering" element={<P title="Tendering"><TenderingPage /></P>} />
+        <Route path="/tenders" element={<P title="Tenders"><TendersPage /></P>} />
+        <Route path="/projects/:projectId/tenders" element={<P title="Tenders"><TendersPage /></P>} />
+        <Route path="/tenders/edit/tendering" element={<P title="Tendering"><TenderingPage /></P>} />
+        <Route path="/tenders/edit/rfq" element={<P title="RFQ Bidding"><RFQBiddingPage /></P>} />
+        <Route path="/projects/:projectId/tenders/edit/rfq" element={<P title="RFQ Bidding"><RFQBiddingPage /></P>} />
+        <Route path="/tenders/:tenderId" element={<P title="Tenders"><TenderCardPage /></P>} />
+        <Route path="/tendering" element={<P title="Tenders"><LegacyTenderRedirect source="tendering" /></P>} />
         <Route path="/tendering/:tenderId/bid-day" element={<P title="Bid day"><BidDayPage /></P>} />
         <Route path="/tendering/:tenderId/bid-no-bid" element={<P title="Bid / no-bid"><BidNoBidPage /></P>} />
 
@@ -1734,8 +1785,8 @@ export default function App() {
         <Route path="/projects/:projectId/workflows" element={<P title="Approval Workflows"><WorkflowsPage /></P>} />
         <Route path="/rebar-schedule" element={<P title="Rebar Schedule"><RebarSchedulePage /></P>} />
         <Route path="/projects/:projectId/rebar-schedule" element={<P title="Rebar Schedule"><RebarSchedulePage /></P>} />
-        <Route path="/rfq-bidding" element={<P title="RFQ Bidding"><RFQBiddingPage /></P>} />
-        <Route path="/projects/:projectId/rfq-bidding" element={<P title="RFQ Bidding"><RFQBiddingPage /></P>} />
+        <Route path="/rfq-bidding" element={<P title="Tenders"><LegacyTenderRedirect source="rfq_bidding" /></P>} />
+        <Route path="/projects/:projectId/rfq-bidding" element={<P title="Tenders"><LegacyTenderRedirect source="rfq_bidding" /></P>} />
         <Route path="/saved-views" element={<P title="Saved Views"><SavedViewsPage /></P>} />
         <Route path="/projects/:projectId/saved-views" element={<P title="Saved Views"><SavedViewsPage /></P>} />
         <Route path="/about" element={<P title="About"><AboutPage /></P>} />
@@ -1762,6 +1813,9 @@ export default function App() {
             remembered in localStorage; never gates the AGPL code itself. */}
         <Route path="/inside" element={<P title="Inside track"><InsidePage /></P>} />
         <Route path="/project-intelligence" element={<P title="Project Intelligence"><ProjectIntelligencePage /></P>} />
+        {/* Data paths: the user-facing data map; /architecture stays the developer view. */}
+        <Route path="/data-paths" element={<P title="Data paths"><DataPathsPage /></P>} />
+        <Route path="/data-paths/:module" element={<P title="Data paths"><DataPathsPage /></P>} />
         {/* Architecture Map — internal tool, admin-only. Surfaces module
             dependency graph + DDC integrity audit; not for day-to-day use. */}
         <Route
@@ -1819,7 +1873,7 @@ export default function App() {
             true. Same for the two registers below. */}
         <Route path="/projects/:projectId/equipment" element={<Navigate to="/equipment" replace />} />
         <Route path="/payroll" element={<P title="Payroll"><PayrollPage /></P>} />
-        <Route path="/cost-benchmarks" element={<P title="Cost benchmarks"><CostBenchmarksPage /></P>} />
+        <Route path="/cost-benchmarks" element={<P title="Past project benchmarks"><CostBenchmarksPage /></P>} />
         <Route path="/projects/:projectId/payroll" element={<P title="Payroll"><PayrollPage /></P>} />
         <Route path="/certified-payroll" element={<P title="Certified Payroll"><CertifiedPayrollPage /></P>} />
         <Route path="/projects/:projectId/certified-payroll" element={<P title="Certified Payroll"><CertifiedPayrollPage /></P>} />
@@ -1839,8 +1893,13 @@ export default function App() {
 
         {/* 18-Modules Wave — Commercial */}
         <Route path="/contracts" element={<P title="Contracts"><ContractsPage /></P>} />
+        <Route path="/framework-agreements" element={<P title="Framework Agreements"><FrameworkRegisterPage /></P>} />
+        <Route path="/framework-agreements/:id" element={<P title="Framework Agreements"><FrameworkAgreementPage /></P>} />
+        <Route path="/central-purchasing" element={<P title="Central Purchasing"><CentralPurchasingPage /></P>} />
+        <Route path="/central-purchasing/:id" element={<P title="Central Purchasing"><CentralPurchasingBundlePage /></P>} />
         <Route path="/payment-clock" element={<P title="Payment Clock"><PaymentClockPage /></P>} />
         <Route path="/tax-withholding" element={<P title="Withholding Tax"><TaxWithholdingPage /></P>} />
+        <Route path="/china-tax" element={<P title="China VAT"><ChinaTaxPage /></P>} />
         <Route path="/tax-rates" element={<P title="Tax Rates"><TaxRatesPage /></P>} />
         <Route path="/admin/legal-entities" element={<P title="Legal Entities"><LegalEntitiesPage /></P>} />
         <Route path="/einvoice-clearance" element={<P title="E-invoice Clearance"><EInvoiceClearancePage /></P>} />
@@ -1848,6 +1907,7 @@ export default function App() {
         <Route path="/full-evm" element={<P title="Earned Value"><FullEvmPage /></P>} />
         <Route path="/fx" element={<P title="Currencies"><FxPage /></P>} />
         <Route path="/projects/:projectId/contracts" element={<P title="Contracts"><ContractsPage /></P>} />
+        <Route path="/projects/:projectId/framework-agreements" element={<P title="Framework Agreements"><FrameworkRegisterPage /></P>} />
         <Route path="/projects/:projectId/contracts/claims/:claimId" element={<P title="Progress Claim"><ProgressClaimDetailPage /></P>} />
         <Route path="/subcontractors" element={<P title="Subcontractors"><SubcontractorsPage /></P>} />
         {/* A subcontractor is a company relationship; only the agreement
@@ -1922,6 +1982,8 @@ export default function App() {
             its own register tracks contractual variation instructions with
             day-works, instructions, time-impact analysis. */}
         <Route path="/variations" element={<P title="Variations"><VariationsPage /></P>} />
+        <Route path="/estimate-archive" element={<P title="Sealed estimates"><EstimateArchivePage /></P>} />
+        <Route path="/estimate-archive/:sealId" element={<P title="Sealed estimate"><SealPage /></P>} />
         <Route path="/projects/:projectId/variations" element={<P title="Variations"><VariationsPage /></P>} />
         <Route path="/change-intelligence" element={<P title="Change Intelligence"><ChangeIntelligencePage /></P>} />
         <Route path="/projects/:projectId/change-intelligence" element={<P title="Change Intelligence"><ChangeIntelligencePage /></P>} />

@@ -33,7 +33,6 @@ import { PdfDetailsPanel } from './PdfDetailsPanel';
 import { BOQColumnPicker } from './BOQColumnPicker';
 import {
   Plus,
-  Download,
   ArrowUpRight,
   Upload,
   ClipboardPaste,
@@ -50,7 +49,6 @@ import {
   Variable as VariableIcon,
   FileSpreadsheet,
   FileText,
-  FileDown,
   RefreshCw,
   AlertTriangle,
   SearchCheck,
@@ -67,6 +65,8 @@ import {
   ListCollapse,
   Ruler,
   FileSearch,
+  FileUp,
+  Download,
 } from 'lucide-react';
 import { Button } from '@/shared/ui';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
@@ -323,11 +323,11 @@ export function BOQToolbar({
 
   /* ── Description density (single line ↔ multi-line Langtext) ───────── */
   const descDensity = useBoqDescDensityStore((s) => s.density);
-  const cycleDescDensity = useBoqDescDensityStore((s) => s.cycleDensity);
+  const setDescDensity = useBoqDescDensityStore((s) => s.setDensity);
   const descDensityLabel: Record<BoqDescDensity, string> = {
-    compact: t('boq.desc_density_compact', { defaultValue: 'Compact' }),
-    comfortable: t('boq.desc_density_comfortable', { defaultValue: 'Comfortable' }),
-    tall: t('boq.desc_density_tall', { defaultValue: 'Langtext' }),
+    compact: t('boq.langtext_mode_off', { defaultValue: 'Off' }),
+    comfortable: t('boq.langtext_mode_preview', { defaultValue: '2 lines' }),
+    tall: t('boq.langtext_mode_full', { defaultValue: 'Full' }),
   };
 
   const scoreColor = (s: number) =>
@@ -506,7 +506,7 @@ export function BOQToolbar({
           {/* File: import / export / paste / density / carbon */}
           {!readOnly && canImport && (
             <IconBtn
-              icon={isImporting ? <RefreshCw size={16} className="animate-spin" /> : <Upload size={16} />}
+              icon={isImporting ? <RefreshCw size={16} className="animate-spin" /> : <Download size={16} />}
               title={t('common.import')}
               onClick={onImportClick}
               disabled={isImporting}
@@ -536,7 +536,7 @@ export function BOQToolbar({
                   : 'text-content-secondary hover:bg-surface-secondary hover:text-content-primary'
               }`}
             >
-              <Download size={16} />
+              <Upload size={16} />
             </button>
             {showExportMenu && exportMenuPos &&
               createPortal(
@@ -558,7 +558,7 @@ export function BOQToolbar({
                     {t('boq.export_format_csv', { defaultValue: 'CSV (.csv)' })}
                   </button>
                   <button role="menuitem" onClick={() => handleExportItem('pdf')} className="flex w-full items-center gap-2 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors">
-                    <FileDown size={16} className="text-content-tertiary" />
+                    <FileUp size={16} className="text-content-tertiary" />
                     {t('offers.export_internal_pdf', { defaultValue: 'Internal estimate (PDF)' })}
                   </button>
                   <button role="menuitem" onClick={() => handleExportItem('gaeb')} className="flex w-full items-center gap-2 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors">
@@ -648,13 +648,33 @@ export function BOQToolbar({
 
           <span className="mx-0.5 h-5 w-px shrink-0 bg-border-light" />
 
-          <IconBtn
-            icon={<WrapText size={16} />}
-            title={`${t('boq.desc_density_tooltip', { defaultValue: 'Description height: switch between a single line and a multi-line Langtext view. Double-click a description to edit the full text.' })} (${descDensityLabel[descDensity]})`}
-            onClick={cycleDescDensity}
-            active={descDensity !== 'compact'}
-            testId="boq-desc-density-toggle"
-          />
+          {/* Langtext anzeigen: off / first two lines / full, remembered per browser. */}
+          <div
+            role="radiogroup"
+            aria-label={t('boq.langtext_mode', { defaultValue: 'Show Langtext' })}
+            title={t('boq.langtext_mode_tip', { defaultValue: 'How much of each Langtext the list shows under the Kurztext. Edit texts with the pencil, a double-click on the Langtext, or Alt+L.' })}
+            className="flex shrink-0 items-center gap-0.5 rounded-lg border border-border-light bg-surface-secondary p-0.5"
+            data-testid="boq-desc-density-toggle"
+          >
+            <WrapText size={14} className="mx-1 text-content-tertiary" aria-hidden />
+            {(['compact', 'comfortable', 'tall'] as BoqDescDensity[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                aria-checked={descDensity === mode}
+                onClick={() => setDescDensity(mode)}
+                data-testid={`boq-langtext-mode-${mode}`}
+                className={`h-6 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-colors ${
+                  descDensity === mode
+                    ? 'bg-surface-elevated text-content-primary shadow-sm'
+                    : 'text-content-tertiary hover:text-content-primary'
+                }`}
+              >
+                {descDensityLabel[mode]}
+              </button>
+            ))}
+          </div>
           {onCarbonFootprint && (
             <IconBtn
               icon={<Leaf size={16} className="text-semantic-success" />}

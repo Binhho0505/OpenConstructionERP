@@ -1,6 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, RotateCcw, GitBranch, Diamond, Minus, Users, Trash2, ChevronRight, ChevronDown, ArrowUp, ArrowDown } from 'lucide-react';
@@ -16,6 +16,7 @@ import { ActivityDeleteDialog, activityDeleteTarget, type ActivityDeleteTarget }
 import { scheduleErrorMessage } from './errors';
 import { fmtList } from '@/shared/lib/formatters';
 import { useHasPermission } from '@/shared/lib/permissionGates';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 
 const TYPES = ['task', 'milestone', 'summary'] as const;
 
@@ -110,7 +111,9 @@ export function ActivityGrid({
 
   const [deleteTarget, setDeleteTarget] = useState<ActivityDeleteTarget | null>(null);
   const canDelete = useHasPermission('schedule.delete');
+  const canDeleteReason = useRoleReason(canDelete, 'editor');
   const canMove = useHasPermission('schedule.update');
+  const canMoveReason = useRoleReason(canMove, 'editor');
 
   const invalidateGantt = () =>
     queryClient.invalidateQueries({ queryKey: ['gantt', scheduleId] });
@@ -736,11 +739,10 @@ export function ActivityGrid({
                     </td>
                     <td className="min-w-[180px]">
                       <GridAssigneeCell
+                        projectId={projectId}
                         activity={a}
                         disabled={cellsDisabled}
-                        onCommit={(assigneeId) =>
-                          updateMutation.mutate({ id: a.id, body: { assignee_id: assigneeId } })
-                        }
+                        onCommit={(body) => updateMutation.mutate({ id: a.id, body })}
                       />
                     </td>
                     <td>
@@ -758,69 +760,66 @@ export function ActivityGrid({
                       </button>
                     </td>
                     <td className="whitespace-nowrap text-right">
-                      {canMove && (
-                        <>
-                          <button
-                            type="button"
-                            data-testid={`grid-move-up-${a.id}`}
-                            onClick={() => moves.up && moveMutation.mutate({ id: a.id, body: moves.up })}
-                            disabled={!moves.up || moveMutation.isPending}
-                            title={t('schedule.move_up', { defaultValue: 'Move up' })}
-                            aria-label={t('schedule.move_up', { defaultValue: 'Move up' })}
-                            className="inline-flex items-center rounded-md p-1 text-content-tertiary transition-colors hover:bg-surface-secondary hover:text-content-primary disabled:opacity-30"
-                          >
-                            <ArrowUp size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            data-testid={`grid-move-down-${a.id}`}
-                            onClick={() => moves.down && moveMutation.mutate({ id: a.id, body: moves.down })}
-                            disabled={!moves.down || moveMutation.isPending}
-                            title={t('schedule.move_down', { defaultValue: 'Move down' })}
-                            aria-label={t('schedule.move_down', { defaultValue: 'Move down' })}
-                            className="inline-flex items-center rounded-md p-1 text-content-tertiary transition-colors hover:bg-surface-secondary hover:text-content-primary disabled:opacity-30"
-                          >
-                            <ArrowDown size={14} />
-                          </button>
-                          <select
-                            data-testid={`grid-move-to-${a.id}`}
-                            aria-label={t('schedule.move_to_section', { defaultValue: 'Move to section...' })}
-                            className="oe-select oe-input-sm ms-1 w-7 cursor-pointer bg-transparent"
-                            value=""
-                            disabled={moveMutation.isPending}
-                            onChange={(e) => {
-                              const v = e.target.value;
-                              if (!v) return;
-                              moveMutation.mutate({
-                                id: a.id,
-                                body: v === '__top__' ? { to_top_level: true } : { parent_id: v },
-                              });
-                            }}
-                          >
-                            <option value="">{t('schedule.move_to_section', { defaultValue: 'Move to section...' })}</option>
-                            {a.parent_id && (
-                              <option value="__top__">{t('schedule.no_parent', { defaultValue: 'Top level (no parent)' })}</option>
-                            )}
-                            {moveChoices.map((sec) => (
-                              <option key={sec.id} value={sec.id}>
-                                {sec.wbs_code ? `${sec.wbs_code} ${sec.name}` : sec.name}
-                              </option>
-                            ))}
-                          </select>
-                        </>
-                      )}
-                      {canDelete && (
+                      <>
                         <button
                           type="button"
-                          data-testid={`grid-delete-${a.id}`}
-                          onClick={() => handleDelete(a)}
-                          disabled={deleteMutation.isPending}
-                          title={t('schedule.delete_activity', { defaultValue: 'Delete activity' })}
-                          className="inline-flex items-center rounded-md p-1 text-content-tertiary transition-colors hover:bg-semantic-error/10 hover:text-semantic-error"
+                          data-testid={`grid-move-up-${a.id}`}
+                          onClick={() => moves.up && moveMutation.mutate({ id: a.id, body: moves.up })}
+                          disabled={!canMove || !moves.up || moveMutation.isPending}
+                          title={canMoveReason ?? t('schedule.move_up', { defaultValue: 'Move up' })}
+                          aria-label={t('schedule.move_up', { defaultValue: 'Move up' })}
+                          className="inline-flex items-center rounded-md p-1 text-content-tertiary transition-colors hover:bg-surface-secondary hover:text-content-primary disabled:opacity-30"
                         >
-                          <Trash2 size={14} />
+                          <ArrowUp size={14} />
                         </button>
-                      )}
+                        <button
+                          type="button"
+                          data-testid={`grid-move-down-${a.id}`}
+                          onClick={() => moves.down && moveMutation.mutate({ id: a.id, body: moves.down })}
+                          disabled={!canMove || !moves.down || moveMutation.isPending}
+                          title={canMoveReason ?? t('schedule.move_down', { defaultValue: 'Move down' })}
+                          aria-label={t('schedule.move_down', { defaultValue: 'Move down' })}
+                          className="inline-flex items-center rounded-md p-1 text-content-tertiary transition-colors hover:bg-surface-secondary hover:text-content-primary disabled:opacity-30"
+                        >
+                          <ArrowDown size={14} />
+                        </button>
+                        <select
+                          data-testid={`grid-move-to-${a.id}`}
+                          aria-label={t('schedule.move_to_section', { defaultValue: 'Move to section...' })}
+                          className="oe-select oe-input-sm ms-1 w-7 cursor-pointer bg-transparent"
+                          value=""
+                          disabled={!canMove || moveMutation.isPending}
+                          title={canMoveReason}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            if (!v) return;
+                            moveMutation.mutate({
+                              id: a.id,
+                              body: v === '__top__' ? { to_top_level: true } : { parent_id: v },
+                            });
+                          }}
+                        >
+                          <option value="">{t('schedule.move_to_section', { defaultValue: 'Move to section...' })}</option>
+                          {a.parent_id && (
+                            <option value="__top__">{t('schedule.no_parent', { defaultValue: 'Top level (no parent)' })}</option>
+                          )}
+                          {moveChoices.map((sec) => (
+                            <option key={sec.id} value={sec.id}>
+                              {sec.wbs_code ? `${sec.wbs_code} ${sec.name}` : sec.name}
+                            </option>
+                          ))}
+                        </select>
+                      </>
+                      <button
+                        type="button"
+                        data-testid={`grid-delete-${a.id}`}
+                        onClick={() => handleDelete(a)}
+                        disabled={!canDelete || deleteMutation.isPending}
+                        title={canDeleteReason ?? t('schedule.delete_activity', { defaultValue: 'Delete activity' })}
+                        className="inline-flex items-center rounded-md p-1 text-content-tertiary transition-colors hover:bg-semantic-error/10 hover:text-semantic-error"
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     </td>
                   </tr>
                 );
@@ -840,52 +839,65 @@ export function ActivityGrid({
 }
 
 /**
- * The assignee cell: a contact picked from the caller's contacts, searchable
- * past the first page.
+ * The assignee cell: a contact picked from the company's contacts (project team first), searchable
+ * past the first page, or a name typed for someone who is not a contact.
  *
  * The name shown for a stored assignee comes from the server
  * (``assignee_name``), not from the viewer's own contact list, which holds
  * only that viewer's contacts and only the first page of them: a colleague's
- * pick used to fall out of that list and read as unassigned. Typing only
- * filters; nothing is saved until a contact is picked or the cell is cleared.
+ * pick used to fall out of that list and read as unassigned. A pick saves at
+ * once; typed text saves when the cell is left or on Enter with no match, and
+ * Escape drops it.
  */
 function GridAssigneeCell({
   activity,
+  projectId,
   disabled,
   onCommit,
 }: {
   activity: Activity;
+  projectId: string;
   disabled: boolean;
-  onCommit: (assigneeId: string | null) => void;
+  onCommit: (body: { assignee_id?: string | null; assignee_text?: string | null }) => void;
 }) {
   const { t } = useTranslation();
   const stored = activity.assignee_id ?? '';
+  const storedText = stored ? '' : activity.assignee_text ?? activity.assignee_name ?? '';
   const storedName =
     activity.assignee_name ||
-    (stored ? t('schedule.assignee_unknown_contact', { defaultValue: 'Contact not in your list' }) : '');
+    (stored ? t('schedule.assignee_unknown_contact', { defaultValue: 'Contact not in your list' }) : storedText);
   const [draft, setDraft] = useState<AssigneeValue | null>(null);
+  // Blur can follow Enter: one typed name is sent once.
+  const sentText = useRef<string | null>(null);
   // The saved value has come back (or changed elsewhere): show it.
-  useEffect(() => setDraft(null), [stored, storedName]);
+  useEffect(() => {
+    setDraft(null);
+    sentText.current = null;
+  }, [stored, storedName]);
   const value = draft ?? { name: storedName, userId: '', contactId: stored };
 
   return (
     <AssigneePicker
       value={value}
       includeUsers={false}
+      projectId={projectId}
       testIdPrefix={`grid-assignee-${activity.id}`}
       ariaLabel={t('schedule.assignee', { defaultValue: 'Assignee' })}
       placeholder={t('schedule.no_assignee', { defaultValue: 'Unassigned' })}
-      noMatchesText={t('schedule.assignee_no_matches', { defaultValue: 'No matching contacts.' })}
       inputClassName={CELL_INPUT_CLS}
       disabled={disabled}
-      // Typed text that matched no contact is not an assignee: show the stored one again.
-      onDismiss={() => setDraft((d) => (d && !d.contactId && d.name ? null : d))}
+      onCancel={() => setDraft(null)}
+      onCommitText={(name) => {
+        if (!name || (!stored && name === storedText) || sentText.current === name) return;
+        sentText.current = name;
+        onCommit({ assignee_text: name });
+      }}
       onChange={(next) => {
         setDraft(next);
         if (next.contactId) {
-          if (next.contactId !== stored) onCommit(next.contactId);
-        } else if (!next.name && stored) {
-          onCommit(null);
+          if (next.contactId !== stored) onCommit({ assignee_id: next.contactId });
+        } else if (!next.name && (stored || storedText)) {
+          onCommit({ assignee_id: null, assignee_text: null });
         }
       }}
     />

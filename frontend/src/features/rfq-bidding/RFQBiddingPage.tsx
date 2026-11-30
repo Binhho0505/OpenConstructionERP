@@ -16,6 +16,7 @@ import {
   BarChart3,
   Clock,
   CheckCircle2,
+  Pencil,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PROCUREMENT_LINK, purchaseOrderDeepLink } from '@/shared/lib/awardChainLinks';
@@ -23,6 +24,7 @@ import { RelatedRecordLink } from '@/shared/ui/RelatedRecordLink';
 import { fmtDate } from '@/shared/lib/formatters';
 import { Badge, Breadcrumb, CollapsibleSection, ConfirmDialog, DismissibleInfo, EmptyState, StatCard, Button, WideModal } from '@/shared/ui';
 import { useConfirm } from '@/shared/hooks/useConfirm';
+import { useHasPermission } from '@/shared/lib/permissionGates';
 import type { BadgeVariant } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { TabBar, tabIds } from '@/shared/ui/TabBar';
@@ -30,6 +32,7 @@ import type { TabBarTab } from '@/shared/ui/TabBar';
 import { MoneyDisplay } from '@/shared/ui/MoneyDisplay';
 import { useActiveProjectId } from '@/shared/hooks/useActiveProjectId';
 import { useToastStore } from '@/stores/useToastStore';
+import { getErrorMessage } from '@/shared/lib/api';
 import { fetchContacts, type Contact } from '@/features/contacts/api';
 import {
   fetchRFQs,
@@ -37,6 +40,7 @@ import {
   createRFQ,
   issueRFQ,
   deleteRFQ,
+  updateRFQ,
   fetchComparison,
   awardBid,
   type RFQ,
@@ -45,11 +49,15 @@ import {
   RFQ_AWARDED_STATUSES,
   RFQ_FILTER_STATUSES,
   type RFQCreatePayload,
+  type RFQUpdatePayload,
   type ComparisonResponse,
   type QuoteComparison,
 } from './api';
 import { useRfqAwardOrders, type RfqOrderLookup } from './useRfqAwardOrders';
+import { BoqResourcePicker } from './BoqResourcePicker';
+import { RfqInviteePicker, RfqLinesEditor } from './RfqEditorPanels';
 import type { AwardLookup, AwardOrderLite } from '@/shared/hooks/useAwardOutcome';
+import { designRecordName } from '@/shared/lib/designRecordName';
 
 /** A bidder is stored as a contact id; this is how the page names it. */
 type BidderName = (contactId: string) => string;
@@ -104,6 +112,15 @@ type RFQTab = 'list' | 'comparison' | 'awards';
 const TAB_IDS = tabIds('rfq-bidding');
 
 /* ── Explainer ────────────────────────────────────────────────────────── */
+
+/** Statuses whose header (title, description, due date) the RFQ screen offers to edit. */
+const RFQ_EDITABLE_STATUSES: ReadonlySet<RFQStatus> = new Set<RFQStatus>([
+  'draft',
+  'published',
+  'issued',
+  'bids_received',
+  'evaluating',
+]);
 
 function RFQBiddingExplainer() {
   const { t } = useTranslation();
@@ -172,7 +189,7 @@ function RFQBiddingExplainer() {
         <span className="font-medium text-content-secondary">
           {t('rfq_bidding.flow_related', { defaultValue: 'Related:' })}
         </span>{' '}
-        <Link to="/tendering" className="font-medium text-oe-blue-text hover:underline">
+        <Link to="/tenders" className="font-medium text-oe-blue-text hover:underline">
           {t('rfq_bidding.mod_tendering', { defaultValue: 'Tendering' })}
         </Link>
         {' · '}
@@ -213,6 +230,8 @@ export function RFQBiddingPage() {
 
   // Dialog state
   const [showCreate, setShowCreate] = useState(false);
+  const [editingRfq, setEditingRfq] = useState<RFQ | null>(null);
+  const canEdit = useHasPermission('rfq.update');
 
   // Comparison selection
   const [comparisonRfqId, setComparisonRfqId] = useState<string | null>(null);
@@ -314,8 +333,12 @@ export function RFQBiddingPage() {
       setShowCreate(false);
       addToast({ type: 'success', title: t('rfq_bidding.created_success', { defaultValue: 'RFQ created successfully' }) });
     },
-    onError: () => {
-      addToast({ type: 'error', title: t('rfq_bidding.created_error', { defaultValue: 'Failed to create RFQ' }) });
+    onError: (err: unknown) => {
+      addToast({
+        type: 'error',
+        title: t('rfq_bidding.created_error', { defaultValue: 'Failed to create RFQ' }),
+        message: getErrorMessage(err),
+      });
     },
   });
 
@@ -327,6 +350,22 @@ export function RFQBiddingPage() {
     },
     onError: () => {
       addToast({ type: 'error', title: t('rfq_bidding.issued_error', { defaultValue: 'Failed to issue RFQ' }) });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: RFQUpdatePayload }) => updateRFQ(id, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['rfq-bidding'] });
+      setEditingRfq(null);
+      addToast({ type: 'success', title: t('rfq_bidding.updated_success', { defaultValue: 'RFQ updated' }) });
+    },
+    onError: (err: unknown) => {
+      addToast({
+        type: 'error',
+        title: t('rfq_bidding.updated_error', { defaultValue: 'Failed to update RFQ' }),
+        message: getErrorMessage(err),
+      });
     },
   });
 
@@ -531,6 +570,7 @@ export function RFQBiddingPage() {
             onStatusFilterChange={setStatusFilter}
             onIssue={handleIssue}
             onDelete={(id) => deleteMutation.mutate(id)}
+            onEdit={canEdit ? setEditingRfq : undefined}
             onSelectForComparison={(id) => {
               setComparisonRfqId(id);
               setActiveTab('comparison');
@@ -590,6 +630,18 @@ export function RFQBiddingPage() {
         />
       )}
 
+      {editingRfq && (
+        <CreateRFQDialog
+          projectId={projectId}
+          editing={rfqs.find((r) => r.id === editingRfq.id) ?? editingRfq}
+          onSubmit={() => undefined}
+          onUpdate={(payload) => updateMutation.mutate({ id: editingRfq.id, payload })}
+          onClose={() => setEditingRfq(null)}
+          loading={updateMutation.isPending}
+          t={t}
+        />
+      )}
+
       <ConfirmDialog {...confirmProps} />
     </div>
   );
@@ -607,6 +659,7 @@ function RFQListPanel({
   onStatusFilterChange,
   onIssue,
   onDelete,
+  onEdit,
   onSelectForComparison,
   focusRfqId,
   t,
@@ -620,6 +673,8 @@ function RFQListPanel({
   onStatusFilterChange: (v: RFQStatus | '') => void;
   onIssue: (rfq: RFQ) => void;
   onDelete: (id: string) => void;
+  /** Absent when the signed-in role may not edit an RFQ. */
+  onEdit?: (rfq: RFQ) => void;
   onSelectForComparison: (id: string) => void;
   focusRfqId: string | null;
   t: (k: string, o?: Record<string, unknown>) => string;
@@ -703,7 +758,7 @@ function RFQListPanel({
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold text-content-primary">{rfq.title}</span>
+                  <span className="text-sm font-semibold text-content-primary">{designRecordName(t, rfq.title)}</span>
                   <Badge variant={STATUS_BADGE[rfq.status]} dot size="sm">
                     {statusLabel(rfq.status, t)}
                   </Badge>
@@ -761,6 +816,17 @@ function RFQListPanel({
                   >
                     <BarChart3 className="h-3 w-3" aria-hidden />
                     {t('rfq_bidding.compare', { defaultValue: 'Compare' })}
+                  </button>
+                )}
+                {onEdit && RFQ_EDITABLE_STATUSES.has(rfq.status) && (
+                  <button
+                    onClick={() => onEdit(rfq)}
+                    className="rounded-lg border border-border-light px-2 py-1.5 text-xs text-content-tertiary
+                      hover:bg-surface-secondary hover:text-content-primary transition-colors"
+                    title={t('rfq_bidding.edit_action', { defaultValue: 'Edit RFQ' })}
+                    aria-label={t('rfq_bidding.edit_action', { defaultValue: 'Edit RFQ' })}
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden />
                   </button>
                 )}
                 {rfq.status === 'draft' && (
@@ -829,7 +895,7 @@ function ComparisonPanel({
         >
           <option value="">{t('rfq_bidding.choose_rfq', { defaultValue: 'Choose an RFQ...' })}</option>
           {comparableRfqs.map((r) => (
-            <option key={r.id} value={r.id}>{r.title}</option>
+            <option key={r.id} value={r.id}>{designRecordName(t, r.title)}</option>
           ))}
         </select>
       </div>
@@ -1231,7 +1297,7 @@ function AwardsPanel({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 text-semantic-success" aria-hidden />
-                  <span className="text-sm font-semibold text-content-primary">{rfq.title}</span>
+                  <span className="text-sm font-semibold text-content-primary">{designRecordName(t, rfq.title)}</span>
                   <Badge variant="success" dot size="sm">
                     {statusLabel(rfq.status, t)}
                   </Badge>
@@ -1376,49 +1442,77 @@ function AwardOrderLink({
 
 function CreateRFQDialog({
   projectId,
+  editing,
   onSubmit,
+  onUpdate,
   onClose,
   loading,
   t,
 }: {
   projectId: string;
+  /** Set to edit this RFQ instead of creating one; its lines are saved by their own calls. */
+  editing?: RFQ;
   onSubmit: (payload: RFQCreatePayload) => void;
+  onUpdate?: (payload: RFQUpdatePayload) => void;
   onClose: () => void;
   loading: boolean;
   t: (k: string, o?: Record<string, unknown>) => string;
 }) {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [dueDate, setDueDate] = useState('');
+  const [title, setTitle] = useState(editing?.title ?? '');
+  const [description, setDescription] = useState(editing?.description ?? '');
+  const [dueDate, setDueDate] = useState((editing?.submission_deadline ?? '').slice(0, 10));
+  const [scopeSource, setScopeSource] = useState<'empty' | 'boq'>('empty');
+  const [boqId, setBoqId] = useState('');
+  const [selectedResources, setSelectedResources] = useState<Set<string>>(new Set());
+  const [invitees, setInvitees] = useState<string[]>(editing?.issued_to_contacts ?? []);
+  const fromBoq = scopeSource === 'boq';
+  const canSubmit = !!title.trim() && (!fromBoq || selectedResources.size > 0);
 
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
-      if (!title.trim()) return;
+      if (!canSubmit) return;
+      if (editing) {
+        onUpdate?.({
+          title: title.trim(),
+          description: description.trim() || null,
+          submission_deadline: dueDate || null,
+          issued_to_contacts: invitees,
+        });
+        return;
+      }
       onSubmit({
         project_id: projectId,
         title: title.trim(),
         description: description.trim() || undefined,
         submission_deadline: dueDate || undefined,
+        ...(invitees.length > 0 ? { issued_to_contacts: invitees } : {}),
+        ...(fromBoq ? { boq_id: boqId, boq_resource_keys: [...selectedResources] } : {}),
       });
     },
-    [projectId, title, description, dueDate, onSubmit],
+    [projectId, editing, title, description, dueDate, invitees, onSubmit, onUpdate, canSubmit, fromBoq, boqId, selectedResources],
   );
 
   return (
     <WideModal
       open
       onClose={onClose}
-      size="sm"
+      size={fromBoq || editing ? 'lg' : 'sm'}
       busy={loading}
-      title={t('rfq_bidding.create_dialog_title', { defaultValue: 'Create RFQ' })}
+      title={
+        editing
+          ? t('rfq_bidding.edit_dialog_title', { defaultValue: 'Edit RFQ' })
+          : t('rfq_bidding.create_dialog_title', { defaultValue: 'Create RFQ' })
+      }
       footer={
         <>
           <Button variant="ghost" onClick={onClose} type="button">
             {t('common.cancel', { defaultValue: 'Cancel' })}
           </Button>
-          <Button variant="primary" type="submit" form="rfq-create-form" disabled={!title.trim() || loading} loading={loading}>
-            {t('rfq_bidding.create_submit', { defaultValue: 'Create RFQ' })}
+          <Button variant="primary" type="submit" form="rfq-create-form" disabled={!canSubmit || loading} loading={loading}>
+            {editing
+              ? t('common.save', { defaultValue: 'Save' })
+              : t('rfq_bidding.create_submit', { defaultValue: 'Create RFQ' })}
           </Button>
         </>
       }
@@ -1466,6 +1560,55 @@ function CreateRFQDialog({
               className="oe-input"
             />
           </div>
+
+          {editing && <RfqLinesEditor rfq={editing} t={t} />}
+
+          <RfqInviteePicker selected={invitees} onChange={setInvitees} t={t} />
+
+          {!editing && (
+          <fieldset>
+            <legend className="oe-label">
+              {t('rfq_bidding.scope_source_label', { defaultValue: 'Scope' })}
+            </legend>
+            <div className="flex flex-wrap gap-4 text-sm text-content-primary">
+              <label className="flex items-center gap-1.5">
+                <input
+                  type="radio"
+                  name="rfq-scope-source"
+                  checked={!fromBoq}
+                  onChange={() => setScopeSource('empty')}
+                />
+                {t('rfq_bidding.scope_source_empty', { defaultValue: 'Empty, I will add lines later' })}
+              </label>
+              <label className="flex items-center gap-1.5">
+                <input
+                  type="radio"
+                  name="rfq-scope-source"
+                  checked={fromBoq}
+                  onChange={() => setScopeSource('boq')}
+                />
+                {t('rfq_bidding.scope_source_boq', { defaultValue: 'From BOQ resources' })}
+              </label>
+            </div>
+          </fieldset>
+          )}
+
+          {fromBoq && (
+            <BoqResourcePicker
+              projectId={projectId}
+              boqId={boqId}
+              onBoqChange={setBoqId}
+              selected={selectedResources}
+              onSelectedChange={setSelectedResources}
+              t={t}
+            />
+          )}
+
+          {fromBoq && selectedResources.size === 0 && (
+            <p className="text-xs text-content-tertiary">
+              {t('rfq_bidding.boq_pick_at_least_one', { defaultValue: 'Select at least one resource.' })}
+            </p>
+          )}
         </form>
     </WideModal>
   );

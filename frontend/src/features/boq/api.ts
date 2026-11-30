@@ -103,9 +103,12 @@ export function skippedBoqListProjectIds(
  *  - `instance` — a linked copy that follows the master's definition
  *                 (description/unit/unit_rate/classification/subtree) but
  *                 keeps its OWN ordinal and OWN editable quantity.
+ *  - `peer`     — an occurrence of a recurring line (issue #593). Peers
+ *                 share the definition with no master: an edit of any of
+ *                 them reaches the others, each keeps its own quantity.
  *  - `null`     — a plain standalone position (not part of any link group).
  */
-export type LinkRole = 'master' | 'instance' | null;
+export type LinkRole = 'master' | 'instance' | 'peer' | null;
 
 export interface Position {
   id: string;
@@ -184,6 +187,8 @@ export interface LinkPropagationMeta {
   /** Issue #133 — count of linked RESOURCE instances a master resource
    *  definition edit was fanned out to (separate from position links). */
   resource_propagated_to?: number;
+  /** Issue #593 — other occurrences of a linked recurring line the edit reached. */
+  peer_propagated_to?: number;
   /** Linked lines (positions or resources) that live in LOCKED bills and so
    *  kept the old definition. Absent when nothing was skipped. */
   locked_skipped?: number;
@@ -211,7 +216,16 @@ export interface PositionLinksResponse {
   master_id: string | null;
   total_count: number;
   instance_count: number;
+  /** Issue #593 — occurrences linked without a master. */
+  peer_count?: number;
   members: PositionLinkMember[];
+}
+
+/** Result of `POST /v1/boq/boqs/{id}/positions/link-peers/` (issue #593). */
+export interface PeerLinkResult {
+  link_group_id: string | null;
+  linked: number;
+  member_count: number;
 }
 
 /**
@@ -522,6 +536,9 @@ export interface UpdatePositionData {
   /** Issue #127 — set/change the reusable code on an existing position. */
   reference_code?: string | null;
   link_mode?: LinkMode | null;
+  /** Langtext of a position or section, stored as metadata.gaeb_long_text;
+   *  an empty string removes it. */
+  long_text?: string;
 }
 
 /**
@@ -732,6 +749,24 @@ export function billDirectCost(
   );
 }
 
+/** The part of the direct cost priced with its tax already in it.
+ *
+ * A line whose ``metadata.tax_inclusive`` is true (a specialist prime-cost
+ * sum, for one) stays in the direct cost and out of the base of every
+ * ``tax`` markup, which is what the server's markup cascade does too.
+ */
+export function billTaxInclusiveCost(
+  positions: ReadonlyArray<Pick<Position, 'unit' | 'total' | 'quantity' | 'unit_rate' | 'metadata'>>,
+  baseCurrency: string | undefined | null,
+  fxRates: Array<{ currency: string; rate: number }> | undefined | null,
+): number {
+  return billDirectCost(
+    positions.filter((p) => (p.metadata as Record<string, unknown> | null | undefined)?.tax_inclusive === true),
+    baseCurrency,
+    fxRates,
+  );
+}
+
 /** A position nobody has typed into yet: no description and no quantity.
  *
  * "Add Position" creates the row on the server straight away and opens its
@@ -932,6 +967,9 @@ export interface ActivityEntry {
   description: string;
   details: Record<string, unknown>;
   created_at: string;
+  /** The actor recorded on the entry; null when the log has none. */
+  user_id?: string | null;
+  /** Display name resolved by the server; absent when the actor is unknown. */
   user_name?: string;
   /** v3.12.0 — target_type (position / markup / boq) for the restore UI. */
   target_type?: string;
@@ -1429,6 +1467,36 @@ export interface SensitivityResponse {
   items: SensitivityItem[];
 }
 
+/* ── Formal revision lineage (R0, R1, ...) ───────────────────────────── */
+
+export interface BOQRevisionEntry {
+  boq_id: string;
+  number: number;
+  label: string;
+  /** A revision made before numbering existed; its number is its place in time. */
+  number_is_derived: boolean;
+  name: string;
+  status: string;
+  is_locked: boolean;
+  parent_id: string | null;
+  created_at: string;
+  created_by: string | null;
+  created_by_name: string | null;
+  /** Decimal as a string. */
+  grand_total: string;
+  delta_vs_parent: string | null;
+  is_current: boolean;
+}
+
+export interface BOQRevisionLineage {
+  boq_id: string;
+  root_id: string;
+  current_in_lineage: boolean;
+  previous_id: string | null;
+  next_id: string | null;
+  revisions: BOQRevisionEntry[];
+}
+
 /* ── BOQ Snapshot / Version History types ─────────────────────────────── */
 
 export interface BOQSnapshot {
@@ -1487,6 +1555,11 @@ export interface QuantityLink {
   aggregation: string;
   projection_mode?: 'field' | 'formula';
   formula?: string | null;
+  /** Issue #592: own elements, or those of the nearest BIM-linked section above. */
+  element_source?: QuantityElementSource;
+  /** Imposed formula variables, decimal strings; they win over the model. */
+  variable_overrides?: Record<string, string>;
+  health?: QuantityLinkHealth | null;
   status: string;
   source_model_version: string | null;
   last_applied_quantity: string | null;
@@ -1496,9 +1569,26 @@ export interface QuantityLink {
   updated_at: string;
 }
 
+export type QuantityElementSource = 'own' | 'inherit';
+
+/** What the last compute of a link found (Issue #592). */
+export interface QuantityLinkHealth {
+  kept: number;
+  left_out: number;
+  missing_variables: string[];
+  ancestor_position_id: string | null;
+  ancestor_has_elements: boolean;
+  checked_at: string | null;
+}
+
 export interface CreateQuantityLinkData {
-  model_id: string;
-  element_stable_ids: string[];
+  /** Omitted for an 'inherit' link: the section's elements are used. */
+  model_id?: string;
+  element_stable_ids?: string[];
+  element_source?: QuantityElementSource;
+  variable_overrides?: Record<string, string>;
+  /** Inherit only: drop the line's own element and quantity links. */
+  replace_own?: boolean;
   /** Required in 'field' mode, ignored in 'formula' mode. */
   quantity_field?: string;
   target_field?: 'quantity';
@@ -1525,6 +1615,9 @@ export interface QuantityLinkRefreshRow {
   contributing_elements: string[];
   missing_element_ids: string[];
   message: string;
+  element_source?: QuantityElementSource;
+  inherited_from_position_id?: string | null;
+  missing_variables?: string[];
 }
 
 export interface QuantityLinkRefreshResponse {
@@ -2152,6 +2245,14 @@ export const boqApi = {
   unlinkPosition: (posId: string) =>
     apiPost<Position>(`/v1/boq/positions/${posId}/unlink/`, {}),
 
+  /** Issue #593 — link occurrences of a recurring line: `ids` take the
+   *  definition of `sourceId` and keep their own quantity. */
+  linkPeers: (boqId: string, ids: string[], sourceId: string) =>
+    apiPost<PeerLinkResult>(`/v1/boq/boqs/${boqId}/positions/link-peers/`, {
+      ids,
+      source_id: sourceId,
+    }),
+
   /* ── Resource code reuse (Issue #133) ─────────────────────────────── */
   /** Project-wide lookup: is this resource code already in use? Returns
    *  the existing resource's reusable definition (no quantity) so the
@@ -2183,12 +2284,20 @@ export const boqApi = {
     apiPost<Markup[]>(`/v1/boq/boqs/${boqId}/markups/apply-defaults/?region=${encodeURIComponent(region)}`, {}),
 
   /* Activity */
-  getActivity: async (boqId: string): Promise<ActivityResponse> => {
+  getActivity: async (
+    boqId: string,
+    page: { offset?: number; limit?: number } = {},
+  ): Promise<ActivityResponse> => {
+    const params = new URLSearchParams();
+    if (page.offset) params.set('offset', String(page.offset));
+    if (page.limit) params.set('limit', String(page.limit));
+    const qs = params.toString();
     const raw = await apiGet<{
       items: Array<{
         id: string;
         boq_id: string;
-        user_id: string;
+        user_id: string | null;
+        user_name?: string | null;
         action: string;
         description: string;
         target_type?: string;
@@ -2199,7 +2308,7 @@ export const boqApi = {
         created_at: string;
       }>;
       total: number;
-    }>(`/v1/boq/boqs/${boqId}/activity/`);
+    }>(`/v1/boq/boqs/${boqId}/activity/${qs ? `?${qs}` : ''}`);
     return {
       activities: (raw.items ?? []).map((item) => ({
         id: item.id,
@@ -2208,7 +2317,8 @@ export const boqApi = {
         description: item.description,
         details: item.changes ?? item.metadata_ ?? item.metadata ?? {},
         created_at: item.created_at,
-        user_name: undefined,
+        user_id: item.user_id ?? null,
+        user_name: item.user_name ?? undefined,
         // v3.12.0 — surface target identity so the per-cell restore UI can
         // call the position-scoped endpoint with the right ids.
         target_type: item.target_type,
@@ -2391,6 +2501,10 @@ export const boqApi = {
       updated_at: string;
     }>(`/v1/boq/boqs/${boqId}/statistics/`),
 
+  /* Formal revisions */
+  getRevisions: (boqId: string) =>
+    apiGet<BOQRevisionLineage>(`/v1/boq/boqs/${boqId}/revisions/`),
+
   /* Snapshot / Version History */
   getSnapshots: (boqId: string) =>
     apiGet<BOQSnapshot[]>(`/v1/boq/boqs/${boqId}/snapshots/`),
@@ -2425,6 +2539,16 @@ export const boqApi = {
     apiDelete<void>(
       `/v1/boq/positions/${positionId}/quantity-links/${linkId}`,
     ),
+  /** Replace the imposed variables of a link (Issue #592). */
+  updateQuantityLink: (
+    positionId: string,
+    linkId: string,
+    data: { variable_overrides: Record<string, string>; formula?: string; aggregation?: QuantityAggregation },
+  ) =>
+    apiPatch<QuantityLink>(`/v1/boq/positions/${positionId}/quantity-links/${linkId}`, data),
+  /** Every link of a bill with its last health, for the grid warnings. */
+  listBoqQuantityLinks: (boqId: string) =>
+    apiGet<QuantityLink[]>(`/v1/boq/boqs/${boqId}/quantity-links/`),
   /** Re-pull every link against the latest model version (read-only;
    *  flags stale rows and returns old→new→delta review payload). */
   refreshQuantityLinks: (boqId: string) =>
@@ -2450,7 +2574,7 @@ export const boqApi = {
    *  the tendering module, returns the new draft package reference. */
   createTenderFromBoq: (data: CreateTenderFromBoqData) =>
     apiPost<TenderPackageRef, CreateTenderFromBoqData>(
-      '/v1/tendering/packages/from-boq/',
+      '/v1/bid-management/tenders/main-contract/packages/from-boq/',
       data,
     ),
 

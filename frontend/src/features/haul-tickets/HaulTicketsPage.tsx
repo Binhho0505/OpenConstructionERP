@@ -22,6 +22,7 @@ import {
   downloadDisposalRegister,
   downloadTicketPdf,
   fetchInvoices,
+  fetchLinkTargets,
   fetchSummary,
   fetchTickets,
   previewImport,
@@ -36,7 +37,8 @@ import {
   type Unit,
 } from './api';
 import { NEXT_STATUS, STATUS_VARIANT, netTonnes, totalsOf } from './model';
-import { fmtFixed } from '@/shared/lib/formatters';
+import { fmtFixed, fmtQuantity } from '@/shared/lib/formatters';
+import { DateDisplay } from '@/shared/ui/DateDisplay';
 
 type Tab = 'tickets' | 'summary' | 'invoices' | 'import';
 
@@ -189,13 +191,16 @@ function TicketsTab({ projectId }: { projectId: string }) {
           placeholder={t('haul.search', { defaultValue: 'Ticket, plate, haulier' })}
           aria-label={t('haul.search', { defaultValue: 'Ticket, plate, haulier' })}
         />
-        <span className="ml-auto text-sm text-content-secondary">
-          {t('haul.totals', {
-            defaultValue: '{{count}} tickets, {{qty}} counted, {{amount}} amount',
-            count: items.length,
-            qty: fmtFixed(totals.quantity, 2),
-            amount: fmtFixed(totals.amount, 2),
-          })}
+        <span className="ml-auto text-sm text-content-secondary tabular-nums" data-testid="haul-totals">
+          {[
+            `${t('haul.sum_tickets', { defaultValue: 'Tickets' })}: ${items.length}`,
+            `${t('haul.sum_tonnes', { defaultValue: 'Tonnes' })}: ${fmtQuantity(totals.tonnes)}`,
+            totals.volume ? `${t('haul.sum_volume', { defaultValue: 'm³' })}: ${fmtQuantity(totals.volume)}` : '',
+            totals.loads ? `${t('haul.f_loads', { defaultValue: 'Loads' })}: ${fmtQuantity(totals.loads)}` : '',
+            `${t('haul.col_amount', { defaultValue: 'Amount' })}: ${fmtFixed(totals.amount, 2)}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </span>
         <Button size="sm" onClick={() => setAdding((v) => !v)}>
           <Plus size={14} className="mr-1" />
@@ -269,11 +274,11 @@ function TicketRow(props: {
           </ul>
         )}
       </td>
-      <td className="pr-3">{r.ticket_date}</td>
+      <td className="pr-3 whitespace-nowrap">{r.ticket_date ? <DateDisplay value={r.ticket_date} /> : '-'}</td>
       <td className="pr-3">{r.material_name || '-'}</td>
       <td className="pr-3">{r.haulier_name || '-'}</td>
-      <td className="pr-3 text-right tabular-nums">{r.net_t ?? '-'}</td>
-      <td className="pr-3 text-right tabular-nums">{r.amount}</td>
+      <td className="pr-3 text-right tabular-nums">{r.net_t != null ? fmtQuantity(r.net_t) : '-'}</td>
+      <td className="pr-3 text-right tabular-nums">{fmtFixed(Number(r.amount) || 0, 2)}</td>
       <td className="pr-3">
         <Badge variant={STATUS_VARIANT[r.status]}>{props.statusLabel}</Badge>
       </td>
@@ -314,7 +319,10 @@ function NewTicketForm({ projectId, onDone }: { projectId: string; onDone: () =>
     loads: '1',
     rate: '',
     rate_basis: 't' as RateBasis,
+    source: '',
   });
+  const targets = useQuery({ queryKey: ['haul', 'link-targets', projectId], queryFn: () => fetchLinkTargets(projectId) });
+  const hasTargets = (targets.data?.volumes.length ?? 0) + (targets.data?.stockpiles.length ?? 0) > 0;
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
   const net = netTonnes(f.gross, f.tare);
   const tareTooHigh = f.gross !== '' && f.tare !== '' && net === null;
@@ -336,6 +344,8 @@ function NewTicketForm({ projectId, onDone }: { projectId: string; onDone: () =>
         loads: Number(f.loads) || 1,
         rate: f.rate || null,
         rate_basis: f.rate_basis,
+        survey_volume_id: f.source.startsWith('v:') ? f.source.slice(2) : null,
+        stockpile_id: f.source.startsWith('s:') ? f.source.slice(2) : null,
       }),
     onSuccess: onDone,
     onError,
@@ -388,6 +398,24 @@ function NewTicketForm({ projectId, onDone }: { projectId: string; onDone: () =>
             <option value="load">{t('haul.basis_load', { defaultValue: 'load' })}</option>
           </select>
         </label>
+        {hasTargets && (
+          <label className="flex flex-col gap-1 text-xs text-content-secondary">
+            {t('haul.f_source', { defaultValue: 'Excavated from' })}
+            <select value={f.source} onChange={set('source')} className={`${INPUT} oe-select`} data-testid="haul-source">
+              <option value="">{t('haul.source_none', { defaultValue: 'Not linked' })}</option>
+              {(targets.data?.volumes ?? []).map((v) => (
+                <option key={v.id} value={`v:${v.id}`}>
+                  {v.code} {v.name}
+                </option>
+              ))}
+              {(targets.data?.stockpiles ?? []).map((p) => (
+                <option key={p.id} value={`s:${p.id}`}>
+                  {p.code} {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
       <div className="flex items-center gap-3 text-sm">
         <span>{t('haul.net_preview', { defaultValue: 'Net: {{net}} t', net: net ?? '-' })}</span>
@@ -444,7 +472,7 @@ function SummaryTab({ projectId }: { projectId: string }) {
               <th className="text-right">{t('haul.sum_tickets', { defaultValue: 'Tickets' })}</th>
               <th className="text-right">{t('haul.f_loads', { defaultValue: 'Loads' })}</th>
               <th className="text-right">{t('haul.sum_tonnes', { defaultValue: 'Tonnes' })}</th>
-              <th className="text-right">{t('haul.sum_volume', { defaultValue: 'm3' })}</th>
+              <th className="text-right">{t('haul.sum_volume', { defaultValue: 'm³' })}</th>
               <th className="text-right">{t('haul.col_amount', { defaultValue: 'Amount' })}</th>
             </tr>
           </thead>
@@ -453,10 +481,10 @@ function SummaryTab({ projectId }: { projectId: string }) {
               <tr key={`${r.key}-${i}`} className={clsx('border-b border-border-light', i === all.length - 1 && 'font-medium')}>
                 <td>{i === all.length - 1 ? t('haul.sum_total', { defaultValue: 'Total' }) : r.label}</td>
                 <td className="text-right tabular-nums">{r.tickets}</td>
-                <td className="text-right tabular-nums">{r.loads}</td>
-                <td className="text-right tabular-nums">{r.tonnes}</td>
-                <td className="text-right tabular-nums">{r.volume_m3}</td>
-                <td className="text-right tabular-nums">{r.amount}</td>
+                <td className="text-right tabular-nums">{fmtQuantity(r.loads)}</td>
+                <td className="text-right tabular-nums">{fmtQuantity(r.tonnes)}</td>
+                <td className="text-right tabular-nums">{fmtQuantity(r.volume_m3)}</td>
+                <td className="text-right tabular-nums">{fmtFixed(Number(r.amount) || 0, 2)}</td>
               </tr>
             ))}
           </tbody>

@@ -26,6 +26,7 @@ import {
   Bot,
   Layers,
   Boxes,
+  BookCopy,
   Compass,
   Box,
   ShieldCheck,
@@ -74,9 +75,12 @@ import {
   Globe,
   Globe2,
   FileSignature,
+  Layers3,
   Briefcase,
   Scale,
+  Lock,
   Percent,
+  Receipt,
   Landmark,
   Stamp,
   GitBranch,
@@ -156,6 +160,11 @@ export interface NavGroup {
   items: NavItem[];
   defaultOpen: boolean;
   hideInSimple?: boolean; // Entire group hidden in simple mode
+  /** A group that is a product of the family (public/brand/<id>/): its mark and a light tint of its colour. */
+  brand?: 'design';
+  /** A group of an opt-in module the person switched on themselves: next to a
+   *  company workspace or work mode it stays in view instead of under "More modules". */
+  keepInView?: boolean;
   /** Render a thin horizontal divider above this group. This used to name
    *  Regional, Modules and Settings as the users, peeling the setup
    *  surfaces off the project work above; none of the three is a nav group
@@ -173,6 +182,9 @@ export interface NavGroup {
    *  "so `oe_pointcloud`'s manifest can add its own row", and no such
    *  frontend manifest exists — `oe_pointcloud` is backend-only. */
   dynamicGroupKey?: string;
+  /** One collapsed row shown only while the group has no other rows, so a
+   *  family of modules that is off can still be found and switched on. */
+  emptyItem?: NavItem;
 }
 
 /** The Learn group's id: the sidebar draws it apart from the loop and stores
@@ -265,6 +277,19 @@ export const navGroups: NavGroup[] = [
       { labelKey: 'nav.timeline', defaultLabel: 'Timeline', to: '/timeline', icon: Activity },
     ],
   },
+  // ── 1b. DESIGN ─────────────────────────────────────────────────────
+  // Rows come only from the optional Design module (start, editor, brief,
+  // revisions, acceptance, design estimate); without the module the group is
+  // empty and not drawn. Sits before Takeoff: a project is designed first.
+  {
+    id: 'grp_design',
+    labelKey: 'design.title',
+    defaultLabel: 'Design',
+    defaultOpen: true,
+    keepInView: true,
+    brand: 'design',
+    items: [],
+  },
   // ── 2. TAKEOFF ─────────────────────────────────────────────────────
   // Quantity extraction across every source: 2D drawings (quantities, PDF
   // measurements, DWG takeoff) and the 3D BIM model (BIM 3D Takeoff). Comes
@@ -304,6 +329,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { labelKey: 'costs.title', to: '/costs', icon: Database, tourId: 'costs' },
       { labelKey: 'catalog.title', to: '/catalog', icon: Boxes },
+      { labelKey: 'project_catalogue.title', to: '/project-catalogue', icon: BookCopy },
       { labelKey: 'nav.cost_explorer', to: '/cost-explorer', icon: Compass },
       { labelKey: 'nav.assemblies', to: '/assemblies', icon: Layers },
       { labelKey: 'nav.cost_match', to: '/cost-match', icon: Link2 },
@@ -420,6 +446,18 @@ export const navGroups: NavGroup[] = [
       { labelKey: 'nav.cad_bim_explorer', to: '/data-explorer', icon: TableProperties, advancedOnly: true },
     ],
   },
+  // Survey and land: control points, point files, project CRS. Rows come
+  // from the survey module manifests, so the group stays hidden until one
+  // of them is enabled (Settings > Modules or a survey focus profile).
+  {
+    id: 'grp_survey',
+    labelKey: 'sidebar.group.survey',
+    defaultLabel: 'Survey & Land',
+    dynamicGroupKey: 'grp_survey',
+    defaultOpen: true,
+    items: [],
+    emptyItem: { labelKey: 'survey.setup.nav', defaultLabel: 'Set up survey', to: '/survey', icon: Compass },
+  },
   // ── 6. MODEL COORDINATION ──────────────────────────────────────────
   // Multi-model BIM/CAD coordination: clash, federations, rule packs,
   // EIR matrix. Distinct from Takeoff so quantity-only users skip it.
@@ -509,8 +547,23 @@ export const navGroups: NavGroup[] = [
         defaultHelp: 'How each bid ended: winning price, money left on the table, hit rate by client, trade and size.',
       },
       { labelKey: 'nav.contracts', to: '/contracts', icon: FileSignature },
+      {
+        labelKey: 'nav.framework_agreements',
+        to: '/framework-agreements',
+        icon: Layers3,
+        helpKey: 'sidebar.help.framework_agreements',
+        defaultHelp: 'Agreed rates ordered job by job, with the cap in view.',
+      },
+      {
+        labelKey: 'nav.central_purchasing',
+        to: '/central-purchasing',
+        icon: Boxes,
+        helpKey: 'sidebar.help.central_purchasing',
+        defaultHelp: 'One tender for several projects; each project gets its own contract and budget check.',
+      },
       { labelKey: 'nav.payment_clock', to: '/payment-clock', icon: Scale },
       { labelKey: 'nav.tax_withholding', to: '/tax-withholding', icon: Percent },
+      { labelKey: 'nav.china_tax', to: '/china-tax', icon: Receipt },
       { labelKey: 'nav.tax_rates', to: '/tax-rates', icon: Landmark },
       { labelKey: 'nav.legal_entities', to: '/admin/legal-entities', icon: Building2, advancedOnly: true },
       { labelKey: 'nav.einvoice_clearance', to: '/einvoice-clearance', icon: Stamp },
@@ -537,6 +590,14 @@ export const navGroups: NavGroup[] = [
         defaultHelp: 'Quick vendor quotes (RFQ) through to purchase orders.',
       },
       {
+        labelKey: 'tenders.title',
+        defaultLabel: 'Tenders',
+        to: '/tenders',
+        icon: Scale,
+        helpKey: 'tenders.nav_help',
+        defaultHelp: 'Every trade package and supplier quote request in one list, wherever it was created.',
+      },
+      {
         labelKey: 'nav.subcontract_packages',
         defaultLabel: 'Subcontract packages',
         to: '/bid-management',
@@ -544,26 +605,6 @@ export const navGroups: NavGroup[] = [
         helpKey: 'sidebar.help.subcontract_packages',
         defaultHelp:
           'Trade and supply packages: invite bidders, level bids with plugs, award to a subcontract or a purchase order.',
-      },
-      {
-        labelKey: 'nav.supplier_rfq',
-        defaultLabel: 'Supplier RFQ',
-        to: '/rfq-bidding',
-        icon: Scale,
-        advancedOnly: true,
-        helpKey: 'sidebar.help.supplier_rfq',
-        defaultHelp: 'Ask suppliers for quotes on materials and services and award to a purchase order.',
-      },
-      {
-        labelKey: 'nav.main_contract_tender',
-        defaultLabel: 'Main contract tender',
-        to: '/tendering',
-        icon: FileText,
-        moduleKey: 'tendering',
-        advancedOnly: true,
-        helpKey: 'sidebar.help.main_contract_tender',
-        defaultHelp:
-          'Tender the main contract from the bill of quantities; the winning rates go back into the BOQ.',
       },
       {
         labelKey: 'nav.quote_capture',
@@ -624,6 +665,15 @@ export const navGroups: NavGroup[] = [
     hideInSimple: true,
     items: [
       { labelKey: 'nav.variations', to: '/variations', icon: GitBranch },
+      {
+        labelKey: 'nav.estimate_archive',
+        defaultLabel: 'Sealed estimates',
+        to: '/estimate-archive',
+        icon: Lock,
+        advancedOnly: true,
+        helpKey: 'sidebar.help.estimate_archive',
+        defaultHelp: 'The estimate behind the contract rates, sealed and fingerprinted; price changes from it.',
+      },
       { labelKey: 'moc.title', to: '/moc', icon: Replace, advancedOnly: true },
       { labelKey: 'nav.change_orders', to: '/changeorders', icon: FileEdit, advancedOnly: true },
       { labelKey: 'nav.change_intelligence', to: '/change-intelligence', icon: BrainCircuit, advancedOnly: true },

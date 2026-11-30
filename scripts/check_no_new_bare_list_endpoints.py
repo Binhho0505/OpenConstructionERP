@@ -75,6 +75,12 @@ MIN_FILES_SCANNED = 500
 # towards zero rather than towards the size of this list.
 CANNOT_TRUNCATE: frozenset[str] = frozenset(
     {
+        # Cost code catalogues the bundle's markets contribute, read from the
+        # shipped country data; a code cut from the picker could not be chosen.
+        "central_purchasing/router.py::catalogues",
+        # Every award document a project team is owed from a bundle; a missing
+        # share would read as an award nobody made.
+        "central_purchasing/router.py::my_shares",
         # Pay application forms eligible for the project's country, computed in
         # memory from a static registry; the picker must offer each one.
         "contracts/router.py::list_payment_forms",
@@ -97,6 +103,9 @@ CANNOT_TRUNCATE: frozenset[str] = frozenset(
         # The entries behind a position's cumulative quantity, shown beside that
         # total; a partial list would not add up to the figure it explains.
         "measurement_book/router.py::list_entries",
+        # Every quantity link of one bill with its health: the grid marks each line
+        # and section that left elements out, so a missing link hides a warning.
+        "boq/router.py::list_boq_quantity_links",
         # The saved-view picker of one scope. The user chooses among every view
         # they may use, so a short answer would hide a view that exists.
         "list_views/router.py::list_views",
@@ -191,6 +200,14 @@ CANNOT_TRUNCATE: frozenset[str] = frozenset(
         # is built under exactly one of them, so a short answer would hide the
         # statute a worker's pay has to follow, a correctness bug.
         "payroll/period_router.py::rule_profiles",
+        # Plant rate import layouts: the built-in "own" layout plus the one each
+        # active country pack ships, read from pack configs with no query. A
+        # hidden layout could not be chosen for an import.
+        "equipment/rate_router.py::list_layouts",
+        # The equip_rate.* rule results for every machine of one catalogue, not
+        # a register of rows. A short answer would read as a cleaner catalogue
+        # than the one stored, so an error would pass unseen.
+        "equipment/rate_router.py::validate_catalogue",
     }
 )
 
@@ -392,7 +409,6 @@ ALLOWED: frozenset[str] = frozenset(
         "einvoice_clearance/router.py::list_clearance_events",
         "einvoice_clearance/router.py::list_registrations",
         "equipment/router.py::expiring_inspections",
-        "equipment/router.py::generate_due_work_orders",
         "equipment/router.py::list_damage_reports",
         "equipment/router.py::list_inspections",
         "equipment/router.py::list_parts_logs",

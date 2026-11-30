@@ -12,6 +12,10 @@
       "fail": "Ennuste on suunniteltua summaa suurempi.",
       "suggestion": "Tarkista ennusteen lähde; kirjaa manuaalinen ennuste perusteluineen, jos odotat säästöjä."
     },
+    "forecast_over_target": {
+      "fail": "Ennuste ylittää tämän kustannusrivin nimikkeiden tavoitekustannuksen.",
+      "suggestion": "Vertaa tilauksia ja aliurakoita tavoitehintoihin; kirjaa perusteltu manuaalinen ennuste, jos tavoite ei enää pidä."
+    },
     "partly_awarded": {
       "fail": "Vain osa suunnitellusta summasta on kilpailutettu; ennusteesta voi puuttua vielä kilpailutettavaa työtä.",
       "suggestion": "Jos tällä rivillä on vielä kilpailutettavaa työtä, syötä manuaalinen ennuste."
@@ -83,6 +87,10 @@
     "percentage_within_band": {
       "fail": "”{markup}” on {category}-rivinä {percentage} %, mikä ylittää tai alittaa uskottavan välin 0–{ceiling} %",
       "suggestion": "Tarkista desimaalierotin. Rivi hinnoitellaan joka tapauksessa täsmälleen syötetyn arvon mukaan"
+    },
+    "tax_included_and_tax_markup": {
+      "fail": "Kustannuslaskelmaan on merkitty vero sisältyväksi hintoihin, mutta siinä on myös aktiivinen verolisä «{markup}», joten vero lasketaan kahdesti",
+      "suggestion": "Poista asetus «Vero sisältyy hintoihin» tai poista verolisä käytöstä"
     },
     "cumulative_base_is_settled": {
       "fail": "”{markup}” kohdistuu pohjaan ”{apply_to}”, mutta sitä ei edellä mitään, joten se lasketaan vain välittömistä kustannuksista",
@@ -247,6 +255,10 @@
       "fail_import": "Tuonti muodosta {format}: nimike {ordinal}, kenttä {field} ei saapunut ehjänä (tiedosto: {original}, määräluettelo: {written})",
       "fail_export": "Vienti muotoon {format}: nimike {ordinal}, kenttä {field} ei tullut ulos ehjänä (määräluettelo: {original}, tiedosto: {written})",
       "suggestion": "Avaa tämän tiedoston vaihtoraportti, korjaa rivi tai lähde ja toista vaihto"
+    },
+    "linked_occurrences_agree": {
+      "fail": "Linkitetyillä esiintymillä {ordinals} on eri hinta tai yksikkö.",
+      "suggestion": "Avaa toistuvat rivit ja linkitä esiintymät uudelleen oikeasta rivistä."
     }
   },
   "din276": {
@@ -299,6 +311,10 @@
     "unit_exportable": {
       "fail": "Nimike {ordinal}: yksikkö '{unit}' ei mahdu 4 merkin GAEB-kenttään QU ja katkaistaan viennissä",
       "suggestion": "Käytä enintään 4 merkin GAEB-yksikkökoodia (m, m2, m3, St, h, psch, kg, t)"
+    },
+    "short_text_length": {
+      "fail": "Nimike {ordinal}: lyhyessä tekstissä on {length} merkkiä; GAEB-vienti lyhentää sen 70 merkkiin",
+      "suggestion": "Lyhennä lyhyt teksti 70 merkkiin ja jätä yksityiskohdat pitkään tekstiin"
     }
   },
   "nrm": {
@@ -412,7 +428,10 @@
       "suggestion": "Määritä yhdeksännumeroinen GB/T 50500 -koodi (esim. 010101001)"
     },
     "valid_code": {
-      "fail": "Virheellinen GB/T 50500 -koodi '{code}'; odotetaan 9 tai 12 numeroa"
+      "fail": "Virheellinen GB/T 50500 -koodi '{code}'; odotetaan 9 tai 12 numeroa tai lisäkoodia kuten 01B001"
+    },
+    "code_unique": {
+      "fail": "Nimikekoodia '{code}' käytetään samassa osahankkeessa useammin kuin kerran"
     }
   },
   "cpwd": {
@@ -709,6 +728,10 @@
     "constraint_conflict": {
       "fail": "Toimintoa '{activity}' rajoittaa {constraint} päivään {date}, mutta sen edeltäjät sallivat sen vasta {days} päivää myöhemmin.",
       "suggestion": "Siirrä rajoituspäivää, lyhennä edeltäjäketjua tai hyväksy negatiivinen väljyys."
+    },
+    "duration_follows_bill_quantity": {
+      "fail": "{activity} mitoitettiin määrälle {planned}, määräluettelossa on nyt {current}.",
+      "suggestion": "Tallenna nimike uudelleen keston uudelleenlaskentaa varten tai kirjoita kesto lukitaksesi sen."
     }
   },
   "sheet_completeness": {
@@ -810,6 +833,14 @@
       "fail": "Rivi {line} ei ole linkitetty kustannusriviin, joten sen tilausta ei näytetä budjettiin sidottuna",
       "suggestion": "Luo rivi BOQ:sta tai linkitä se kustannusriviin ennen tilaamista"
     },
+    "requisition_value_band_currency": {
+      "fail": "Rivi {line} on hinnoiteltu valuutassa {currency}, mutta hyväksynnän arvorajat on asetettu valuutassa {band_currency}, joten sen arvo ei voi ratkaista hyväksyjiä",
+      "suggestion": "Hinnoittele rivi arvorajojen valuutassa tai siirrä se erilliseen tarvepyyntöön"
+    },
+    "requisition_unpriced_under_bands": {
+      "fail": "Rivillä {line} ei ole hintaa, joten se lasketaan nollaksi arvossa, joka ratkaisee tämän tarvepyynnön hyväksyjät",
+      "suggestion": "Syötä rivin yksikköhinta ennen lähettämistä"
+    },
     "requisition_suggested_vendor_in_directory": {
       "fail": "Rivi {line} ehdottaa toimittajaa {vendor}, joka ei ole toimittajarekisterissä",
       "suggestion": "Valitse ehdotettu toimittaja toimittajarekisteristä tai poista ehdotus"
@@ -869,6 +900,14 @@
     "receipt_inspection_closed": {
       "fail": "Tilauksen {po} tavaran vastaanottokirjauksen {receipt} saapumistarkastus ei ole vielä läpäisty",
       "suggestion": "Suorita tarkastus loppuun tai kirjaa, miksi materiaali voidaan maksaa ennen sitä"
+    },
+    "po_line_budget_line": {
+      "fail": "Rivi {line} ei ole kirjattu budjettiriville (kustannuskoodi ja kustannuslaji)",
+      "suggestion": "Valitse budjettirivi, jota tämä rivi sitoo"
+    },
+    "po_line_budget_type_known": {
+      "fail": "Rivi {line} on kirjattu budjettiriville, jonka luokka \"{category}\" ei ole kustannuslaji",
+      "suggestion": "Kirjaa rivi budjettiriville, jonka laji on työ, materiaali, kalusto, aliurakka tai muu"
     }
   },
   "subcontract": {
@@ -931,6 +970,48 @@
     "change_time_within_owner": {
       "fail": "Aliurakoitsijoiden aikavaikutukset kohteessa {code} ovat yhteensä {sub_days} päivää, enemmän kuin tilaajan myöntämät {owner_days} päivää",
       "suggestion": "Tarkista aliurakoitsijoiden aikavaatimukset tai pyydä tilaajalta vastaava jatkoaika"
+    },
+    "pay_app_over_complete": {
+      "fail": "Rivi {line} saavuttaa tämän jakson jälkeen {percent} % suunnitellusta arvostaan ({completed} / {scheduled})",
+      "suggestion": "Pienennä tämän jakson summaa tai kirjaa syy laskutukseen suunnitellun arvon yli"
+    },
+    "pay_app_line_negative": {
+      "fail": "Rivin {line} summa olisi tähän mennessä {completed}, eli alle nollan"
+    },
+    "pay_app_within_agreement": {
+      "fail": "Maksuerät yhteensä {billed}, mikä ylittää sopimusarvon ja hyväksytyt muutokset ({limit})"
+    },
+    "pay_app_correct": {
+      "suggestion": "Korjaa tämän maksuerän summat tai korota sopimusarvoa hyväksytyllä muutoksella"
+    },
+    "required_documents": {
+      "fail": "Vaadittu asiakirja: {document} ({state})",
+      "suggestion": "Liitä asiakirja, allekirjoitettuna ja voimassa olevana, alihankintasopimukseen",
+      "states": {
+        "missing": "puuttuu",
+        "unsigned": "allekirjoittamaton",
+        "expired": "vanhentunut"
+      }
+    },
+    "document_roles": {
+      "terms_and_conditions": "Sopimusehdot",
+      "safety_agreement": "Turvallisuussopimus",
+      "safety_plan": "Turvallisuussuunnitelma",
+      "insurance": "Vakuutus",
+      "method_statement": "Työselostus",
+      "other": "Muu asiakirja"
+    },
+    "levies_reconcile": {
+      "fail": "Työn arvo vähennettynä maksuilla ja pidätyksellä on {expected}, mutta maksettava summa on {payable}",
+      "suggestion": "Laske erittely uudelleen aliurakan ehdoista sen sijaan, että muokkaat summia käsin."
+    },
+    "payment_discount_reconciles": {
+      "fail": "Kassa-alennus on {discount}, mutta sovittu prosentti maksettavasta summasta antaa {expected}",
+      "suggestion": "Laske alennus uudelleen sovitusta prosentista ja maksettavasta summasta."
+    },
+    "agreement_budget_line": {
+      "fail": "Sopimusta ei ole kirjattu budjettiriville, jolla on tunnettu kustannuslaji",
+      "suggestion": "Valitse budjettirivi, jota tämä aliurakka sitoo"
     }
   },
   "submittal": {
@@ -1060,7 +1141,9 @@
     "boq_bulk_items_required": "Luettelo 'items' vaaditaan eikä se saa olla tyhjä",
     "boq_classification_unavailable": "Luokituspalvelu ei ole käytettävissä",
     "boq_budget_no_positions": "Määräluettelossa ei ole nimikkeitä: ei mitään budjetoitavaa.",
-    "boq_fix_unit_rate_required": "Ei-negatiivinen parametri 'unit_rate' vaaditaan"
+    "boq_fix_unit_rate_required": "Ei-negatiivinen parametri 'unit_rate' vaaditaan",
+    "levy_code_taken": "Luettelossa on jo maksu tällä koodilla.",
+    "role_required": "Tämä toiminto vaatii roolin {role} tai korkeamman"
   },
   "variations": {
     "boq_lines_are_traced": {
@@ -1186,6 +1269,10 @@
       "norm_collapsed": "Nimike {ordinal}: resurssirivit ovat menettäneet luettelon normin ja sisältävät sen sijaan nimikkeen määrän, joten yksikköhintaa ei johdettu niistä uudelleen",
       "whole_position_quantities": "Nimike {ordinal}: resurssirivit sisältävät koko nimikkeen määrät yksikkökohtaisten normien sijaan, joten yksikköhintaa ei johdettu niistä uudelleen",
       "suggestion": "Tarkista analyysi; johda nimike uudelleen luettelon nimikkeestä resurssinormien tarkastuksen kautta tai korjaa rivit käsin"
+    },
+    "aligned_rate_kept": {
+      "fail": "Nimike {ordinal}: resurssien hinnat on yhdenmukaistettu hinnaston kanssa, mutta yksikköhinta säilytettiin, koska resurssirivit eivät pysty johtamaan sitä uudelleen",
+      "suggestion": "Tarkista nimikkeen resurssirivit ja aseta yksikköhinta käsin tai korjaa laskelma ja laske hinnat uudelleen."
     }
   },
   "poland": {
@@ -2014,6 +2101,940 @@
     "crew_without_record": {
       "fail": "Työmaalla oli {headcount} hengen ryhmä, mutta työtä, tarkastusta tai viivästystä ei ole kirjattu.",
       "suggestion": "Lisää, mitä ryhmä teki, tai viivästys, joka pysäytti työn."
+    }
+  },
+  "framework_agreement": {
+    "item_not_in_agreement": {
+      "fail": "Rivi {code} ei ole sopimuksen {agreement} aktiivinen kohta; lisää se lisätyönä.",
+      "suggestion": "Poista rivi tilauksesta ja kirjaa työ tilaukselle lisätyönä."
+    },
+    "rate_deviates": {
+      "fail": "Rivin {code} hinta {rate} poikkeaa sopimushinnasta {expected}.",
+      "suggestion": "Tilauksen hinnat tulevat puitesopimuksesta; hinnoittele rivi uudelleen hinnastosta."
+    },
+    "order_outside_validity": {
+      "fail": "Tilauspäivä {date} on sopimuskauden {from}–{to} ulkopuolella.",
+      "suggestion": "Päivää tilaus sopimuskauden sisälle tai pidennä sopimusta ensin."
+    },
+    "rate_period_gap": {
+      "fail": "Mikään hintakausi ei kata päivää {date}.",
+      "suggestion": "Lisää välilehdelle Hinnat ja indeksikorotus hintakausi, joka kattaa tämän päivän."
+    },
+    "escalation_unresolved": {
+      "fail": "Indeksillä {series} ei ole arvoa kaudelle {period}; hintaa ei voi tarkistaa.",
+      "suggestion": "Syötä kuukauden indeksiarvo Hintaindeksi-kohtaan ja hinnoittele tilaus uudelleen."
+    },
+    "cap_exceeded": {
+      "fail": "Tämä tilaus nostaa sopimuksen käytön {total} tasolle, kun katto on {cap}; jäljellä {headroom}.",
+      "suggestion": "Pienennä tilaus jäljelle jäävään määrään tai tee se perustellulla poikkeuksella."
+    },
+    "cap_threshold": {
+      "fail": "Sopimuksen käyttö on saavuttanut {pct} % katosta.",
+      "suggestion": "Ilmoita asiakkaalle ajoissa, jotta seuraava sopimus voidaan valmistella."
+    },
+    "item_max_qty": {
+      "fail": "Kohde {code}: tilattu tähän mennessä {qty} ylittää ilmoitetun enimmäismäärän {max}.",
+      "suggestion": "Sovi lisämäärästä asiakkaan kanssa ennen seuraavaa tilausta."
+    },
+    "min_at_risk": {
+      "fail": "Aikaa on {days} päivää ja {pct} % taatusta vähimmäismäärästä on tilattu.",
+      "suggestion": "Ota vajaus esille asiakkaan kanssa, kun tilaamiseen on vielä aikaa."
+    },
+    "currency_mismatch": {
+      "fail": "Tilauksen valuutta {cur} poikkeaa sopimuksen valuutasta {agr}.",
+      "suggestion": "Tilaukset hinnoitellaan sopimuksen valuutassa."
+    },
+    "adjustment_unknown": {
+      "fail": "Ehdolle {tag} ei ole tämän sopimuksen mukaista korjausta.",
+      "suggestion": "Lisää korjaus välilehdelle Ehdot tai poista ehto tilaukselta."
+    },
+    "direct_claim": {
+      "fail": "Vaatimukset tehdään tilauksille, ei puitesopimukselle.",
+      "suggestion": "Avaa tilaus, jonka alla työ tehtiin, ja tee vaatimus siellä."
+    },
+    "duplicate_item": {
+      "fail": "Kohdekoodi {code} esiintyy kahdesti hintakaudella {period}.",
+      "suggestion": "Pidä yksi rivi kutakin kohdekoodia kohden ennen hinnaston tallennusta."
+    },
+    "measured_over_ordered": {
+      "fail": "Mitattu määrä {m} ylittää tilatun {o} rivillä {code}; harkitse lisätyötä.",
+      "suggestion": "Kirjaa lisämäärä tilauksen muutoksena."
+    },
+    "term_over_legal_max": {
+      "fail": "Kesto {years} vuotta ylittää {source}-paketin mukaisen {max} vuoden rajan.",
+      "suggestion": "Tarkista kesto asiakkaan kanssa; paketti ilmoittaa rajan, mutta sitä ei valvota."
+    }
+  },
+  "estimate_archive": {
+    "arc_hash_mismatch": {
+      "fail": "Sormenjälki ei täsmää: tietue antaa {actual}, sinetti ilmoittaa {sealed}. Pidä tietuetta muutettuna."
+    },
+    "arc_total_mismatch": {
+      "fail": "Sinetöity summa {seal} poikkeaa urakkasummasta {award} määrällä {diff}."
+    },
+    "arc_no_breakdown": {
+      "fail": "{n} nimikkeellä ei ole resurssierittelyä; niiden hintoja ei voi myöhemmin jäljittää."
+    },
+    "arc_no_markups": {
+      "fail": "Laskelmassa ei ole sinetöitäviä lisiä."
+    },
+    "arc_sealed_after_signing": {
+      "fail": "Sinetöity {days} päivää sopimuksen allekirjoittamisen jälkeen."
+    },
+    "arc_no_receipt": {
+      "fail": "Vastapuoli ei ole vielä kuitannut sormenjälkeä."
+    },
+    "arc_open_not_closed": {
+      "fail": "Avaus {id} on ollut auki {days} päivää ilman pöytäkirjaa."
+    },
+    "arc_open_no_reason": {
+      "fail": "Avaus vaatii syyn ja viitteen."
+    },
+    "arc_open_one_party": {
+      "fail": "Vain yksi osapuoli on merkitty; kirjaa, miksi toinen puuttuu."
+    },
+    "var_basis_no_seal": {
+      "fail": "Nimike {code} on hinnoiteltu alkuperäisellä perusteella, mutta sinetöityä laskelmaa ei ole."
+    },
+    "var_basis_deviation": {
+      "fail": "Nimike {code}: {field} muuttui arvosta {old} arvoon {new} ilman huomautusta."
+    },
+    "var_new_resource_no_evidence": {
+      "fail": "Uudella resurssilla {res} ei ole hintapäivää eikä tarjousviitettä."
+    },
+    "var_markup_not_sealed": {
+      "fail": "Nimike {code} käyttää lisää {m}, jota ei ole sinetissä."
+    },
+    "var_abnormal_carried_rate": {
+      "fail": "Siirretty kustannus {c} poikkeaa vertailuarvosta {pct} %."
+    },
+    "arc_mutation_refused": {
+      "fail": "Sinetöityä laskelmaa ei voi muuttaa eikä poistaa. Sinetöi uusi versio, joka korvaa sen."
+    },
+    "contents_locked": "Sisältö pysyy sinetöitynä, kunnes virallinen avaus alkaa.",
+    "market_off": "Sinetöidyt laskelmat eivät kuulu tämän hankkeen markkinaprofiiliin.",
+    "contract_required": "Asiakassopimus tarvitaan, ennen kuin arvio voidaan sinetöidä sopimuksen perusteeksi."
+  },
+  "boq_revision": {
+    "superseded_still_editable": {
+      "fail": "Revisio {label} on yhä muokattavissa, vaikka sen jälkeen on luotu {later}; täällä tehdyt muutokset eivät siirry",
+      "suggestion": "Lukitse {label} tai jatka työtä uusimmassa revisiossa"
+    }
+  },
+  "schedule_baseline": {
+    "single_approved": {
+      "fail": "Tällä aikataululla on useampi kuin yksi hyväksytty perusaikataulu ({baselines}).",
+      "suggestion": "Hyväksy perusaikataulu, jonka pitää olla voimassa; yhden hyväksyminen peruu muiden hyväksynnän."
+    }
+  },
+  "project_catalogue": {
+    "unit_present": {
+      "fail": "Hinnalla {code} ei ole yksikköä.",
+      "suggestion": "Anna yksikkö, jota hinta koskee, esimerkiksi m2, m3 tai h."
+    },
+    "duplicate_code": {
+      "fail": "Koodia {code} käyttää tässä projektissa useampi kuin yksi hinta.",
+      "suggestion": "Pidä yksi hinta koodia kohden tai anna variantille oma koodi."
+    },
+    "currency_differs": {
+      "fail": "Hinta {code} on valuutassa {currency}, mutta projekti lasketaan valuutassa {project_currency}.",
+      "suggestion": "Muunna hinta projektin valuuttaan tai vahvista, että vieras valuutta on tarkoituksellinen."
+    },
+    "override_far": {
+      "fail": "Kohteen {code} paikallinen hinta poikkeaa {percent} % lähdehinnasta {source_rate}.",
+      "suggestion": "Tarkista, onko desimaalierotin siirtynyt, tai kirjaa, miksi projekti tarvitsee eri hinnan."
+    },
+    "source_changed": {
+      "fail": "Kohteen {code} lähdehinta on muuttunut arvosta {old} arvoon {new} sen jälkeen, kun projekti kopioi sen.",
+      "suggestion": "Ota uusi lähdehinta käyttöön tai pidä tietoisesti paikallinen hinta."
+    }
+  },
+  "schedule_mspdi_import": {
+    "task_dates": {
+      "missing_dates": "Tehtävällä {ref} \"{name}\" ei ole alkamis- tai päättymispäivää.",
+      "finish_before_start": "Tehtävä {ref} \"{name}\" päättyy ({finish}) ennen kuin alkaa ({start}).",
+      "suggestion": "Korjaa päivämäärät lähdeaikataulussa ja vie se uudelleen. Päivämääriä ei koskaan arvata tuonnissa."
+    },
+    "unique_ids": {
+      "duplicate_uid": "Tehtävätunnus {ref} esiintyy useammin kuin kerran; vain ensimmäinen tehtävä säilytetään.",
+      "suggestion": "Anna jokaiselle tehtävälle yksilöllinen tunnus lähdeaikataulussa."
+    },
+    "links_resolve": {
+      "dangling_link": "Tehtävä {ref} \"{name}\": edeltäjää {predecessor} ei ole tiedostossa, linkki ohitetaan.",
+      "duplicate_link": "Tehtävä {ref} \"{name}\": toinen linkki edeltäjästä {predecessor} ohitetaan, paria kohden säilytetään yksi linkki.",
+      "self_link": "Tehtävä {ref} \"{name}\" on linkitetty itseensä, linkki ohitetaan.",
+      "unknown_link_type": "Tehtävä {ref} \"{name}\": linkkityyppi {type} on tuntematon ja luetaan lopusta alkuun -tyypiksi.",
+      "suggestion": "Tarkista lähdeaikataulun loogiset linkit."
+    },
+    "values_in_range": {
+      "percent_out_of_range": "Tehtävä {ref} \"{name}\": valmiusaste {value} % on alueen 0-100 ulkopuolella ja rajataan.",
+      "outline_gap": "Tehtävä {ref} \"{name}\" ohittaa jäsennystason ({level}); se sijoitetaan lähimmän yläpuolisen yhteenvetotehtävän alle.",
+      "suggestion": "Tarkista valmiusaste ja sisennykset lähdeaikataulussa."
+    },
+    "calendar_work_days": {
+      "calendar_no_work_days": "Kalenterissa {calendar} ei ole työpäiviä.",
+      "suggestion": "Merkitse tämän kalenterin työpäivät lähdeaikatauluun."
+    }
+  },
+  "schedule_pdf_import": {
+    "no_text_layer": {
+      "fail": "PDF:ssä ei ole tekstikerrosta, joten taulukkoa ei voi lukea.",
+      "suggestion": "Vie aikataulu MS Project XML-, XER- tai Excel-muotoon ja tuo se tiedosto."
+    },
+    "dates_parsed": {
+      "fail": "Rivi {row}: alku tai loppu ei ole päivämäärä.",
+      "suggestion": "Tarkista päivämääräsarakkeet ja järjestys päivä/kuukausi tai korjaa päivämäärä lähteessä."
+    },
+    "finish_before_start": {
+      "fail": "Rivi {row}: loppu on ennen alkua.",
+      "suggestion": "Korjaa päivämäärät lähdeaikataulussa."
+    },
+    "duration_mismatch": {
+      "fail": "Rivi {row}: tulostettu kesto poikkeaa alun ja lopun välisistä työpäivistä.",
+      "suggestion": "Päivämäärät säilytetään; tarkista kestosarake ja projektin kalenteri."
+    },
+    "unique_ids": {
+      "fail": "Rivi {row}: tehtävän tunnus on käytössä toisella rivillä.",
+      "suggestion": "Anna jokaiselle tehtävälle yksilöllinen tunnus lähdeaikataulussa."
+    },
+    "links_resolve": {
+      "fail": "Rivi {row}: edeltäjä ei ole taulukon tehtävä.",
+      "suggestion": "Tarkista edeltäjäsarake; ratkaisemattomat linkit ohitetaan."
+    }
+  },
+  "commercial_control": {
+    "ok": "Tarkistettu, ei huomautettavaa",
+    "cvr": {
+      "target_rate_basis": {
+        "fail": "{missing}/{total} hinnoitellulla nimikkeellä ei ole tavoitehintaa, ja ne budjetoidaan myyntihintaan (esim. {sample})",
+        "suggestion": "Syötä näille nimikkeille tavoitekustannus, jotta budjetti on kustannus, johon työmaa sitoutuu"
+      },
+      "unmapped_cost": {
+        "fail": "{kind} {label}: ei WBS-elementtiä eikä kustannuskoodia, sidottu {committed}, toteutunut {actual}",
+        "suggestion": "Kohdista tilausrivi, aliurakka tai lasku WBS-elementtiin, jotta CVR voi sijoittaa sen"
+      },
+      "wbs_rollup_reconciles": {
+        "fail": "WBS {label}: {field} on {total}, mutta omat rivit ja alaelementit antavat {parts}",
+        "suggestion": "Päivitä raportti kustannusrakenteesta tai tarkista rivit, jotka on kirjattu projektin ulkopuoliseen WBS-elementtiin"
+      }
+    },
+    "procurement": {
+      "line_over_committed": {
+        "fail": "Nimike {ordinal} on ylisidottu: tilattu {committed_qty}/{budget_qty}, {committed_value} budjetin ollessa {budget_value}",
+        "suggestion": "Tarkista kaksoistilaus tai kirjaa muutos tai budjettisiirto ennen kuin sidot lisää"
+      }
+    },
+    "approval_routes": {
+      "bands_contiguous": {
+        "gap": {
+          "fail": "Summat {low}–{high} eivät tavoita yhtään hyväksyjää (vaihe {step})",
+          "suggestion": "Laajenna viereistä väliä tai lisää vaihe, jotta jokaisella summalla on hyväksyjä"
+        },
+        "overlap": {
+          "fail": "Vaihe {step} menee päällekkäin alemman välin kanssa {low}–{high}; molemmat hyväksyjät allekirjoittavat nämä summat",
+          "suggestion": "Aloita kukin väli siitä, mihin edellinen päättyy, ellei molempien kuulu allekirjoittaa"
+        },
+        "empty": {
+          "fail": "Vaiheella {step} on väli {low}–{high}, johon ei mahdu yhtään summaa",
+          "suggestion": "Aseta minimi maksimia pienemmäksi tai jätä maksimi tyhjäksi, jos kattoa ei ole"
+        }
+      }
+    },
+    "valuation": {
+      "assessed_within_submitted": {
+        "fail": "Rivi {line}: arvioitu määrä {assessed} ylittää esitetyn {submitted}",
+        "suggestion": "Arvioi enintään esitetty määrä ja kirjaa lisätyöt muutoksena"
+      },
+      "certified_within_assessed": {
+        "fail": "Rivi {line}: varmennettu määrä {certified} ylittää arvioidun {assessed}",
+        "suggestion": "Varmenna enintään arvioitu määrä tai arvioi rivi ensin uudelleen"
+      },
+      "cumulative_not_decreasing": {
+        "fail": "Rivi {line}: kertymä {cumulative} on edellistä {prior} pienempi ilman huomautusta",
+        "suggestion": "Lisää huomautus, joka selittää uudelleenmittauksen tai korjauksen"
+      }
+    }
+  },
+  "norm_base": {
+    "code_present": {
+      "fail": "Rivillä {ordinal} ei ole normikoodia ({base}). Normeihin perustuvassa laskelmassa jokainen rivi viittaa normiin.",
+      "suggestion": "Syötä normikoodi rivin luokitukseen {classification}."
+    },
+    "code_shape": {
+      "fail": "Rivin {ordinal} koodi \"{code}\" ei ole {base}-koodi. Odotettu muoto on esimerkiksi {example}."
+    },
+    "legacy_prefix": {
+      "fail": "Rivin {ordinal} koodi \"{code}\" käyttää poistunutta etuliitettä {old}. Voimassa oleva koodi on {new}."
+    },
+    "resource_breakdown": {
+      "fail": "Normirivillä {code} ei ole työtunteja tai keskimääräistä palkkaluokkaa.",
+      "suggestion": "Lisää työresurssi tunteineen yksikköä kohti ja normin keskimääräinen palkkaluokka."
+    },
+    "grade_range": {
+      "fail": "Rivin {ordinal} palkkaluokka {grade} on välin {min}–{max} ulkopuolella tai ei porrastu {step} välein."
+    }
+  },
+  "public_funding": {
+    "markup_cap": {
+      "fail": "{funding}: {markup} on {percent} %, katto on {cap} % välittömistä kustannuksista ({source}).",
+      "suggestion": "Laske lisä kattoon tai merkitse rahoitus yksityiseksi, jos julkiset varat eivät maksa työtä."
+    },
+    "investor_exact": {
+      "fail": "Tilaajan laskelma, {funding}: {markup} tulee olla tasan {cap} % ({source})."
+    },
+    "material_price_evidence": {
+      "fail": "{funding}: rivin {ordinal} materiaalilla {material} on {count}/{required} hintatarjousta eikä hinta-analyysiä.",
+      "suggestion": "Kirjaa toimittajien tarjoukset materiaalille tai liitä hinta-analyysiraportti."
+    }
+  },
+  "vat_rate": {
+    "standard_rate": {
+      "fail": "{markup} on {percent} %; yleinen arvonlisäverokanta maassa {country} on {rate} %.",
+      "suggestion": "Aseta verorivi yleiseen verokantaan tai kirjaa laskelmaan, miksi muu verokanta tai verovapaus koskee sitä."
+    }
+  },
+  "survey": {
+    "no_crs": {
+      "fail": "Pistejoukolla {name} ei ole koordinaattijärjestelmää: määritä EPSG tai paikallinen verkko ennen massoja tai kiinteistöjä.",
+      "suggestion": "Aseta projektin koordinaattijärjestelmä ja kerro sitten, missä järjestelmässä tiedosto on mitattu."
+    },
+    "crs_unconfirmed": {
+      "fail": "Koordinaattijärjestelmä tunnistettu automaattisesti (luotettavuus {confidence}); vahvista ennen käyttöä.",
+      "suggestion": "Avaa projektin koordinaattijärjestelmän asetus ja vahvista tunnistettu järjestelmä tai valitse toinen."
+    },
+    "duplicate_point": {
+      "fail": "Pistetunnus {point_id} esiintyy kahdesti eri koordinaatein.",
+      "suggestion": "Säilytä yksi mittaus: poista pistejoukko, jossa on väärä, ja tuo se uudelleen."
+    },
+    "traverse_misclosure": {
+      "fail": "Monikulmiojono {name} sulkeutuu 1:{r}, alle profiilin minimin 1:{min}.",
+      "suggestion": "Tarkista sivut karkean virheen varalta, mittaa heikoin sivu uudelleen tai vahvista profiilin arvo."
+    },
+    "level_misclosure": {
+      "fail": "Vaaituksen sulkuvirhe {f} mm ylittää k·√km, kun k = {k} mm.",
+      "suggestion": "Toista vaaitus tai tarkista käytettyjen korkeuskiintopisteiden korkeudet."
+    },
+    "cogo_parallel": {
+      "fail": "Suorat ovat yhdensuuntaiset: ei leikkauspistettä.",
+      "suggestion": "Tarkista suuntakulmat tai valitse kaksi toisiaan leikkaavaa suoraa."
+    },
+    "cogo_two_solutions": {
+      "fail": "Etäisyysleikkauksella on kaksi ratkaisua; valitse toinen.",
+      "suggestion": "Säilytä piste perusviivan oikealla puolella."
+    },
+    "angular_misclosure": {
+      "fail": "Kulmasulkuvirhe {a}\" ylittää {k}\" × √{n}.",
+      "suggestion": "Tarkista kulmat karkeiden virheiden varalta, mittaa ne uudelleen tai vahvista tarkkuusluokka."
+    },
+    "level_arithmetic": {
+      "fail": "Vaaituskirja {name}: laskentatarkistus ei täsmää, ΣT − ΣE = {d}, mutta viimeinen korkeus − ensimmäinen = {r}.",
+      "suggestion": "Tarkista lukemat ja kunkin rivin laskenta."
+    },
+    "geoid_missing": {
+      "fail": "Korkeusjärjestelmä {v} tarvitsee geoidihilan {g}, jota ei ole asennettu; korkeudet pidetään mitattuina.",
+      "suggestion": "Pyydä ylläpitäjää asentamaan hilatiedosto PROJ-datakansioon tai pidä mitatut korkeudet."
+    },
+    "legacy_grid": {
+      "fail": "Järjestelmä {epsg} on vanha järjestelmä maassa {country}; pääjärjestelmä on {p}.",
+      "suggestion": "Pidä se, jos piirustukset käyttävät sitä; uusi työ tehdään yleensä pääjärjestelmässä."
+    },
+    "local_grid_points": {
+      "fail": "Paikallinen koordinaatisto tarvitsee vähintään 2 yhteistä pistettä.",
+      "suggestion": "Lisää pisteitä, jotka tunnetaan sekä työmaan että valtakunnallisessa koordinaatistossa."
+    },
+    "local_grid_residual": {
+      "fail": "Jäännösvirhe {r} mm pisteessä {id} yli {t} mm.",
+      "suggestion": "Tarkista piste kummastakin luettelosta tai käytä sitä vain tarkistuspisteenä."
+    },
+    "local_grid_scale": {
+      "fail": "Mittakaava {s} ppm poikkeaa 1:stä yli {t} ppm; tarkista yksiköt (jalat vai metrit).",
+      "suggestion": "Varmista, että molemmat koordinaattiluettelot ovat samassa yksikössä."
+    },
+    "ground_grid": {
+      "fail": "Merkintälomakkeen etäisyydet ovat tasoetäisyyksiä; maasto/taso-ero {d} m:llä on {mm} mm.",
+      "suggestion": "Työmaalla mitatut etäisyydet ovat maastoetäisyyksiä: jaa tasoetäisyydet yhdistetyllä mittakaavakertoimella."
+    },
+    "gsi_unit": {
+      "fail": "GSI-sanalla {wi} on tuntematon yksikkökoodi {u}.",
+      "suggestion": "Vie tiedosto uudelleen metreinä tai jalkoina."
+    },
+    "foot_definition": {
+      "fail": "Tiedosto on jalkoina, mutta projekti käyttää metrejä; valitse jalan määritelmä.",
+      "suggestion": "Valitse kansainvälinen jalka (0,3048 m) tai Yhdysvaltain maanmittausjalka (1200/3937 m)."
+    },
+    "raw_skipped": {
+      "fail": "{n} raakahavaintoa ilman redusoituja koordinaatteja ohitettiin.",
+      "suggestion": "Redusoi havainnot maastotallentimessa ja vie koordinaatit."
+    },
+    "export_crs": {
+      "fail": "Viennin koordinaattijärjestelmä {a} eroaa projektin järjestelmästä {b}; koordinaatit muunnettiin.",
+      "suggestion": "Varmista, että vastaanottava ohjelma odottaa viennin järjestelmää."
+    },
+    "control_check": {
+      "fail": "Kiintopiste {id}: tarkistusmittaus poikkeaa {r} mm, enemmän kuin {t} mm:n toleranssi.",
+      "suggestion": "Mittaa piste uudelleen; jos se on liikkunut, älä merkitse siitä ennen kuin se on palautettu."
+    },
+    "lsq_global_test": {
+      "fail": "Tasoituksen globaalitesti hylätty: sigma0 {s}, jäännösvirheiden painotettu neliösumma {v} on välin [{lo}, {hi}] ulkopuolella.",
+      "suggestion": "Vertaa a priori keskivirheitä käytettyyn kojeeseen ja etsi sitten karkea virhe merkitystä havainnosta."
+    },
+    "lsq_outlier": {
+      "fail": "Havainnon {obs} standardoitu jäännösvirhe on {w}, yli kriittisen arvon 3,29.",
+      "suggestion": "Tarkista havainnon kirjaus tai mittaa se uudelleen ennen tasoituksen hyväksymistä."
+    },
+    "code_unknown": {
+      "fail": "Koodia {code} ei ole koodikirjastossa ({count} pistettä).",
+      "suggestion": "Lisää koodi kirjastoon tai korjaa pisteiden koodit."
+    },
+    "string_short": {
+      "fail": "Jonossa {name} on vain yksi piste, joten viivaa ei piirretä.",
+      "suggestion": "Koodaa jonolle toinen piste tai korjaa jonon numero."
+    },
+    "string_short_closed": {
+      "fail": "Jono {name} on suljettu, mutta siinä on vain {count} pistettä.",
+      "suggestion": "Suljettu jono tarvitsee vähintään kolme pistettä."
+    },
+    "ring_open": {
+      "fail": "Piirretyssä monikulmiossa on alle kolme eri kulmapistettä.",
+      "suggestion": "Lisää kulmapisteitä tai poista monikulmio."
+    },
+    "ring_crosses": {
+      "fail": "Piirretty monikulmio leikkaa itsensä lähellä kohtaa E {e}, N {n}.",
+      "suggestion": "Siirrä tai poista kulmapiste, jotta reunat eivät enää leikkaa."
+    },
+    "code_duplicate": {
+      "fail": "Koodikirjasto sisältää koodin {code} useammin kuin kerran.",
+      "suggestion": "Säilytä yksi rivi koodia kohti."
+    }
+  },
+  "volumes": {
+    "no_overlap": {
+      "fail": "Pinnat menevät päällekkäin vain {p} %:lla alueesta: tilavuus on merkityksetön.",
+      "suggestion": "Tarkista, että molemmat pinnat ovat samassa koordinaatistossa ja kattavat saman maaston."
+    },
+    "low_coverage": {
+      "fail": "Vain {c} %:lla alueesta on tietoa molemmista pinnoista (vähintään {min} %).",
+      "suggestion": "Lisää mittauspisteitä, missä pinta puuttuu, tai rajaa alue katettuun osaan."
+    },
+    "coarse_scan": {
+      "fail": "Karkea skannaus (LOA10) tuottaa tämän tilavuuden ilman ilmoitettua syytä.",
+      "suggestion": "Käytä mittaustarkkaa skannausta tai kirjoita, miksi tämä skannaus riittää."
+    },
+    "bank_volume": {
+      "fail": "Määrä on kiintotilavuutta (maassa); löyhtymiskerrointa ei ole käytetty.",
+      "suggestion": "Lähetä sen sijaan löyhä kaivumassa, jos määräluettelon nimike mitataan löyhänä."
+    },
+    "no_ground_class": {
+      "fail": "Pistepilvessä ei ole maanpintapisteitä (luokka 2); pinnalle {code} käytettiin kaikkia pisteitä.",
+      "suggestion": "Luokittele pistepilvi skannausohjelmassa tai tarkista, ettei kasvillisuus tai koneet ole pinnassa."
+    },
+    "breakline_missed": {
+      "fail": "Pinnan {code} {n} taiteviivan osaa ei voitu säilyttää kolmioiden reunoina.",
+      "suggestion": "Tarkista, etteivät taiteviivat leikkaa toisiaan ja pysyvät pinnan sisällä."
+    },
+    "no_factors": {
+      "fail": "Materiaalille {material} ei ole kiinto-, irto- ja tiivistyskertoimia: vain kiintotilavuudet näytetään.",
+      "suggestion": "Syötä materiaalin kertoimet pohjatutkimusraportista."
+    },
+    "pad_ring_open": {
+      "fail": "Tasanteen {name} ääriviiva ei ole suljettu rengas, jolla on pinta-ala.",
+      "suggestion": "Piirrä vähintään kolme kulmaa ja sulje rengas."
+    },
+    "pad_self_intersects": {
+      "fail": "Tasanteen {name} ääriviiva leikkaa itsensä {n} kertaa.",
+      "suggestion": "Siirrä kulmia niin, etteivät sivut leikkaa."
+    },
+    "pad_no_level": {
+      "fail": "Tasanteella {name} ei ole korkoa.",
+      "suggestion": "Anna tasanteen suunnittelukorko metreinä."
+    },
+    "pad_batter_open": {
+      "fail": "Tasanteen {name} {n} luiskakulmaa ei ulottunut maanpintaan.",
+      "suggestion": "Laajenna maanpintamallia tasanteen ympärillä tai pienennä luiskaa."
+    }
+  },
+  "setting_out": {
+    "stake_off": {
+      "fail": "Merkintäpiste {id} poikkeaa {d} mm, toleranssi {t} mm",
+      "suggestion": "Merkitse piste uudelleen ja kirjaa mittaus tai luo NCR-luonnos."
+    },
+    "record_untraceable": {
+      "fail": "Merkintätallenteesta {id} puuttuu koje tai kiintopisteet.",
+      "suggestion": "Anna koje ja kiintopisteet, joille asema orientoitiin."
+    },
+    "sheet": {
+      "title": "Merkintäpöytäkirja",
+      "project": "Projekti",
+      "crs": "Koordinaattijärjestelmä",
+      "request": "Pyyntö",
+      "tolerance": "Toleranssi",
+      "element": "Rakenneosa",
+      "generated": "Luotu",
+      "point": "Piste",
+      "design_e": "Suunniteltu E",
+      "design_n": "Suunniteltu N",
+      "design_z": "Suunniteltu Z",
+      "measured_e": "Mitattu E",
+      "measured_n": "Mitattu N",
+      "verdict": "Tulos",
+      "by": "Mittaaja",
+      "verdict_pass": "Hyväksytty",
+      "verdict_fail": "Hylätty",
+      "verdict_open": "Avoin",
+      "verdict_no_tolerance": "Ei profiilia",
+      "counts": "Hyväksytty: {passed} · Hylätty: {failed} · Avoin: {open}",
+      "findings": "Havainnot",
+      "no_profile": "Ei profiilia, aseta se",
+      "d": "d (mm)",
+      "dz": "dZ (mm)",
+      "scale": "Taso / maasto",
+      "scale_line": "YMK {csf} (k {k}, h {h} m): {grid} m tasossa = {ground} m maastossa"
+    },
+    "profile_uncovered": {
+      "fail": "Pituusleikkaus ei kata paalua {c}.",
+      "suggestion": "Jatka pituusleikkausta tai rajaa merkintälista sen alueelle."
+    },
+    "spiral_skipped": {
+      "fail": "Klotoidin parametri puuttuu; elementti {n} ohitettu.",
+      "suggestion": "Vie linjaus uudelleen klotoidin pituuden ja molempien säteiden kanssa."
+    },
+    "stake_unresolved": {
+      "fail": "Merkintäpiste {id} on toleranssin ulkopuolella, eikä sillä ole NCR:ää eikä hyväksyttyä poikkeamaa.",
+      "suggestion": "Luo NCR-luonnos tai hyväksy poikkeama perusteluineen."
+    },
+    "radius_below_min": {
+      "fail": "Säde {r} m kohdassa {ip} alittaa nopeuden {v} km/h vähimmäissäteen {rmin} m.",
+      "suggestion": "Suurenna sädettä tai laske mitoitusnopeutta ja kirjaa syy."
+    },
+    "curves_overlap": {
+      "fail": "Kaaret {a} ja {b} menevät päällekkäin: ne tarvitsevat {need} m {have} m:n suorasta.",
+      "suggestion": "Pienennä toista säteistä tai siirrä taitepistettä."
+    }
+  },
+  "land_parcels": {
+    "area_mismatch": {
+      "fail": "Kiinteistö {id}: laskettu pinta-ala {a} m2 poikkeaa rekisteripinta-alasta {l} m2 enemmän kuin toleranssi ({t}).",
+      "suggestion": "Tarkista rajapisteet rekisteriotetta vasten tai kirjaa, miksi pinta-alat eroavat."
+    },
+    "ring_invalid": {
+      "fail": "Kiinteistö {id}: raja ei ole suljettu tai leikkaa itseään.",
+      "suggestion": "Korjaa rajapisteet niin, että ne kiertävät kiinteistön kerran risteämättä."
+    },
+    "zone_not_acquired": {
+      "fail": "Työalue ulottuu vielä hankkimattomalle kiinteistölle {id} ({area} m2).",
+      "suggestion": "Hanki kiinteistö tai sovi pääsystä ennen töiden alkua, tai siirrä työaluetta."
+    },
+    "overlap": {
+      "fail": "Kiinteistöt {a} ja {b} menevät päällekkäin {area} m2.",
+      "suggestion": "Korjaa yhteinen raja niin, että molemmat kiinteistöt käyttävät samoja pisteitä."
+    },
+    "gap": {
+      "fail": "{gap} m:n rako kiinteistöjen {a} ja {b} välillä.",
+      "suggestion": "Käytä molemmissa kiinteistöissä samoja rajapisteitä tai vahvista, että kaista kuuluu toiseen kiinteistöön."
+    },
+    "id_format": {
+      "fail": "Tunnus {id} ei vastaa muotoa {label} (esimerkiksi {example}).",
+      "suggestion": "Kopioi tunnus täsmälleen niin kuin rekisteri sen kirjoittaa."
+    },
+    "pdf": {
+      "title": "Kiinteistöluettelo",
+      "project": "Hanke",
+      "crs": "Koordinaattijärjestelmä",
+      "method": "Menetelmä",
+      "method_value": "Pinta-ala rajakoordinaateista (Gaussin kaava), pyöristetty {decimals} desimaaliin, m2",
+      "printed": "Tulostanut",
+      "legal": "Rekisteripinta-ala (m2)",
+      "computed": "Laskettu (m2)",
+      "diff": "Erotus (m2)",
+      "status": "Tila",
+      "rights": "Oikeudet",
+      "cost": "Kustannus",
+      "findings": "Havainnot",
+      "total": "Yhteensä, kiinteistöjä {count}",
+      "acquired_of": "Hankittu {acquired} / {total}",
+      "findings_title": "Havainnot",
+      "no_findings": "Ei havaintoja.",
+      "disclaimer": "Omistajat ja oikeudet näytetään sellaisina kuin ne on kirjattu tähän hankkeeseen. Luettelo ei ole oikeudellinen lausunto eikä rekisteriote.",
+      "status_needed": "Tarvitaan",
+      "status_negotiating": "Neuvottelu",
+      "status_acquired": "Hankittu",
+      "status_expropriation": "Lunastus"
+    },
+    "subdivision_area": {
+      "fail": "Osien pinta-alat {a} + {b} poikkeavat emokiinteistöstä {p} (ero {d} m²).",
+      "suggestion": "Tarkista jakoviiva: osien on muodostettava emokiinteistö yhdessä."
+    },
+    "corner_rpp": {
+      "fail": "Rajapisteen {id} tarkkuus {r} m ylittää {limit} m.",
+      "suggestion": "Mittaa piste uudelleen tai tarkista sille annettu tarkkuusluokka."
+    },
+    "setback": {
+      "fail": "Rakennusala {f} on {d} m:n päässä rajasta {b}; vaadittu etäisyys {s} m.",
+      "suggestion": "Tarkista rakennusalan sijainti vaadittuun etäisyyteen nähden."
+    }
+  },
+  "monitoring": {
+    "crossed": {
+      "fail": "Piste {id}: siirtymä {d} mm tai nopeus {r} mm/day ylitti tason {level}",
+      "suggestion": "Tarkista piste ja rakenne ja kuittaa hälytys sitten merkinnällä."
+    },
+    "level": {
+      "ok": "Normaali",
+      "alert": "Varoitustaso",
+      "action": "Toimenpidetaso",
+      "alarm": "Hälytystaso"
+    },
+    "risk": {
+      "title": "Mittauspiste {id} tasolla {level}",
+      "description": "Siirtymä {d} mm, nopeus {r} mm/day suhteessa profiiliin {profile}. Luonnoksen avasi seuranta: tarkista se ja nimeä vastuuhenkilö."
+    },
+    "report": {
+      "title": "Seurannan hälytysraportti",
+      "project": "Hanke",
+      "crs": "Koordinaatisto",
+      "profile": "Raja-arvoprofiili",
+      "generated": "Luotu",
+      "point": "Piste",
+      "baseline": "Lähtötaso (m)",
+      "latest": "Viimeisin (m)",
+      "displacement": "Siirtymä (mm)",
+      "rate": "Nopeus (mm/day)",
+      "level": "Taso",
+      "acknowledged": "Kuitattu",
+      "counts": "Hälytystaso: {alarm} · Toimenpidetaso: {action} · Varoitustaso: {alert} · Normaali: {ok}",
+      "findings": "Havainnot",
+      "no_profile": "Ei profiilia, määritä profiili",
+      "ack_yes": "Kyllä",
+      "ack_no": "Ei"
+    },
+    "forecast": {
+      "fail": "Pisteen {id} ennustetaan saavuttavan tason {level} {d} päivässä.",
+      "suggestion": "Suunnittele lisämittaus ja tarkastele trendiä ennen raja-arvon saavuttamista."
+    }
+  },
+  "stockpiles": {
+    "density_assumed": {
+      "fail": "Tiheys on oletettu, ei mitattu: tonnit ovat yhtä luotettavia kuin tämä arvio.",
+      "suggestion": "Punnitse näyte tai ota tiheys toimittajan lähetysluettelosta."
+    },
+    "variance_high": {
+      "fail": "Mittaus poikkeaa kirjanpitosaldosta {v} %, yli {t} %:n toleranssin.",
+      "suggestion": "Tarkista tiheys ja pohjapinta, ehdota sitten korjausta ja vahvista se, jos ero on todellinen."
+    }
+  },
+  "mine_survey": {
+    "compliance_outside": {
+      "fail": "Jakson toteuma {c} % on vaihteluvälin {lo}-{hi} % ulkopuolella.",
+      "suggestion": "Tarkista suunnitelma ja mittaus ja selitä ero jakson huomautuksessa ennen laskutusta."
+    },
+    "truck_differs": {
+      "fail": "Ajokertojen laskennan tonnit poikkeavat mitatuista tonneista {v} %, yli {t} % tarkistusrajan.",
+      "suggestion": "Tarkista kuorma ajoa kohti ja tiheys ja vertaa sitten kahta pintaa uudelleen."
+    },
+    "material_unassigned": {
+      "fail": "Materiaalipolygonit kattavat vain {p} % yksiköstä; lopulla ei ole tiheyttä eikä tonneja."
+    },
+    "overbreak": {
+      "fail": "Perän ylilouhinta {o} % ({n} profiilia alle suunnitelman) ylittää {t} %:n tarkistusrajan."
+    },
+    "profile_outside": {
+      "fail": "Paalulla {c} m oleva profiili on perän suunnitellun paaluvälin ulkopuolella."
+    },
+    "hole_collar": {
+      "fail": "Reikä {id}: aloituskohta on {v} m suunnitelmasta, yli {t} m:n toleranssin."
+    },
+    "hole_depth": {
+      "fail": "Reikä {id}: syvyys poikkeaa {v} m suunnitelmasta, yli {t} m:n toleranssin."
+    }
+  },
+  "hongkong": {
+    "sopo_applicability": {
+      "fail": "Cap. 652 (Security of Payment) koskee sopimusta: vastaus 30 päivässä, maksu 60 päivässä vaatimuksesta"
+    },
+    "sopo_private_scope_check": {
+      "fail": "Yksityinen sopimus kuuluu Cap. 652:n piiriin vain uudisrakennuksessa tai Building Authorityn hyväksyntää vaativissa töissä: vahvista laajuus"
+    },
+    "sopo_response_late": {
+      "fail": "Maksuvastausta ei toimitettu {date} mennessä: vaadittu summa on riitainen ja voidaan viedä adjudikaatioon"
+    },
+    "sopo_payment_term_exceeds_60": {
+      "fail": "{n} päivän maksuaika ylittää Cap. 652:n sallimat 60 päivää"
+    },
+    "sopo_response_term_exceeds_30": {
+      "fail": "{n} päivän vastausaika ylittää Cap. 652:n sallimat 30 päivää"
+    },
+    "sopo_adjudication_window": {
+      "fail": "Maksuriita on syntynyt: toimita adjudikaatioilmoitus {date} mennessä"
+    },
+    "contract_pay_when_paid": {
+      "fail": "Pay-when-paid-ehto: Cap. 652 tekee ehdollisen maksun täytäntöönpanokelvottomaksi"
+    },
+    "levy_missing": {
+      "fail": "Työt ylittävät HK$3,000,000, mutta laskelmasta puuttuu CIC-maksu (0,5 %) tai CWR-maksu (0,03 %)"
+    },
+    "levy_below_threshold": {
+      "fail": "Työt ovat enintään HK$3,000,000: CIC- tai CWR-maksua ei makseta"
+    },
+    "tax_nonzero": {
+      "fail": "ALV- tai GST-rivi veloitetaan, mutta Hongkongissa ei ole tällaista veroa: aseta nollaksi"
+    },
+    "retention_over_limit": {
+      "fail": "Pidätys {x} ylittää sopimuksen rajan {limit}"
+    },
+    "pc_sum_no_attendance": {
+      "fail": "Prime cost -summalta puuttuvat voitto- ja avustusnimikkeet"
+    },
+    "index_attribution": {
+      "fail": "ArchSD-hintaindeksistä puuttuu lähde: mainitse Architectural Services Department"
+    }
+  },
+  "tender": {
+    "recipient_outside_radius": {
+      "fail": "Yritys on {distance} km työmaalta, hakusäteen {radius} km ulkopuolella",
+      "suggestion": "Pidä yritys, jos se toimii alueella, tai kasvata sädettä."
+    }
+  },
+  "de": {
+    "payment_discount_unagreed": {
+      "fail": "Kassa-alennusta {discount} käytetty, vaikka sitä ei ole sovittu sopimuksessa (VOB/B 16 (5) 2)",
+      "suggestion": "Kirjaa alennusprosentti ja päivät aliurakkasopimukseen tai maksa ilman alennusta."
+    },
+    "retention_over_vob_cap": {
+      "fail": "Pidätys {rate} % maksua kohden ylittää {maximum} % (VOB/B 17 (6) 1)",
+      "suggestion": "Laske maksukohtainen pidätys VOB/B-enimmäismäärään."
+    }
+  },
+  "bundle": {
+    "project_share_missing": {
+      "fail": "Rivillä {code} ei ole osuutta hankkeelle {project}; kustannusta ei voi jakaa.",
+      "suggestion": "Anna hankkeen määrä, tai 0 jos se ei ota tästä rivistä mitään."
+    },
+    "share_sum_mismatch": {
+      "fail": "Rivin {code} osuuksien summa on {sum}, rivin määrä on {qty}.",
+      "suggestion": "Korjaa osuudet tai määrä niin, että ne täsmäävät tarkasti."
+    },
+    "share_cost_line_missing": {
+      "fail": "Hankkeen {project} osuudella rivillä {code} ei ole kustannusriviä; se ei näy kustannusraportissa.",
+      "suggestion": "Valitse hankkeen kustannusrivi tälle osuudelle."
+    },
+    "entity_missing": {
+      "fail": "Hankkeella {project} ei ole oikeushenkilöä; sopimus ei voi nimetä ostajaa.",
+      "suggestion": "Liitä hanke konsernin yhtiöön hankkeen asetuksissa."
+    },
+    "project_over_budget": {
+      "fail": "{project}: hankinta {net} ylittää budjetin {budget} määrällä {delta}.",
+      "suggestion": "Tarkista hankkeen budjetti tai sovi ylityksestä ennen hankintapäätöstä."
+    },
+    "award_split_unreconciled": {
+      "fail": "Hankkeiden osuuksien summa on {sum}, hankinta on {total}.",
+      "suggestion": "Laske jako uudelleen; pyöristyssentti menee suurimmalle hankkeelle."
+    },
+    "calloff_project_not_in_bundle": {
+      "fail": "Hanke {project} ei kuulu tähän yhteishankintaan.",
+      "suggestion": "Tee tilauksia vain yhteishankinnan hankkeille."
+    },
+    "calloff_over_share": {
+      "fail": "{project} on tilannut {used} / {share} {unit} rivillä {code}.",
+      "suggestion": "Kasvata hankkeen osuutta tai sovi lisämäärästä ensin."
+    },
+    "bidder_blocked": {
+      "fail": "{vendor} on estetty aliurakoitsijarekisterissä, eikä sille voi tehdä hankintaa.",
+      "suggestion": "Poista esto rekisterissä tai valitse toinen yritys."
+    }
+  },
+  "gaeb_exchange": {
+    "item_description_not_empty": {
+      "fail": "Kohdalta {ordinal} puuttuu teksti",
+      "suggestion": "Anna kohdalle lyhyt teksti; vastaanottaja lukee laskelman sen perusteella"
+    },
+    "unit_specified_per_item": {
+      "fail": "Kohdalta {ordinal} puuttuu yksikkö",
+      "suggestion": "Merkitse kohdan yksikkö (m, m2, m3, kpl, ...)"
+    },
+    "quantity_present_x83": {
+      "fail": "Kohdalta {ordinal} puuttuu määrä",
+      "suggestion": "Syötä määrä, jonka hinnoittelua tarjoajilta pyydetään"
+    },
+    "unit_price_present_x84": {
+      "fail": "Kohdalta {ordinal} puuttuu yksikköhinta",
+      "suggestion": "Hinnoittele jokainen kohta ennen tiedoston lähettämistä"
+    },
+    "total_price_calculated_correctly": {
+      "fail": "Kohta {ordinal}: summa {total} ei ole määrä × yksikköhinta ({expected})",
+      "suggestion": "Laske kohdan summa uudelleen"
+    },
+    "lv_numbering_consistent": {
+      "fail": "Kohdan numero {ordinal} on käytetty useammin kuin kerran",
+      "suggestion": "Anna jokaiselle kohdalle oma kohdenumero"
+    },
+    "oz_format_valid": {
+      "fail": "Kohdenumero '{ordinal}' ei vastaa GAEB-kohdenumeron muotoa",
+      "suggestion": "Käytä enintään viittä tasoa, joissa kussakin on enintään 14 kirjainta tai numeroa, esim. 01.02.0030"
+    },
+    "currency_element_present": {
+      "fail": "Vaihdossa ei ole ilmoitettu valuuttaa",
+      "suggestion": "Aseta hankkeen valuutta, jotta tiedosto ilmoittaa sen"
+    },
+    "xml_schema_valid": {
+      "fail": "Tiedosto ei ole kelvollinen GAEB DA XML 3.3 -tiedosto ({reason})",
+      "suggestion": "Vie tiedosto lähettävästä ohjelmasta uudelleen GAEB DA XML 3.3 -muodossa"
+    },
+    "phase_structure_valid": {
+      "fail": "Tiedoston {phase} rakenne ei vastaa sen vaihetta: {problems}",
+      "suggestion": "Tarkista, että tiedosto on oikeasta vaiheesta ja täydellinen"
+    },
+    "bidder_info_present_x84": {
+      "fail": "Tiedostossa ei ole nimetty tarjoajaa",
+      "suggestion": "Syötä yrityksen nimi tiedoston tarjoajatietoihin"
+    }
+  },
+  "pointcloud": {
+    "out_of_tolerance": {
+      "fail": "{share} % skannauspisteistä pinnan {surface} päällä on toleranssin ±{tol} mm ulkopuolella; raja on {limit} %.",
+      "suggestion": "Avaa lämpökartta, tarkista punaiset ja siniset alueet työmaalla ja korjaa tai mittaa ne uudelleen ennen kuin määrää käytetään."
+    },
+    "low_coverage": {
+      "fail": "Skannaus kattaa {share} % suunnittelupinnasta {surface}; vähintään {floor} % odotetaan.",
+      "suggestion": "Skannaa puuttuvat alueet tai lue tilastot vain skannattua osaa koskevina."
+    },
+    "no_overlap": {
+      "fail": "Yksikään skannauspiste ei ole suunnittelupinnan {surface} päällä.",
+      "suggestion": "Tarkista, että skannaus ja suunnitelma ovat samassa koordinaatistossa ja että oikea pinta on valittu."
+    }
+  },
+  "pointcloud_report": {
+    "title": "Skannaus vs. suunnitelma",
+    "scan": "Skannaus",
+    "design": "Suunnittelupinta",
+    "tolerance": "Toleranssi",
+    "points": "Pisteitä verrattu / luettu",
+    "mean": "Keskipoikkeama",
+    "rms": "Neliöllinen keskiarvo",
+    "p95": "Absoluuttisen poikkeaman P95",
+    "within": "Toleranssin sisällä",
+    "high": "Suunnitelman yläpuolella",
+    "low": "Suunnitelman alapuolella",
+    "coverage": "Katettu suunnittelupinta-ala",
+    "findings": "Havainnot",
+    "map": "Poikkeamakartta (huonoin solu lohkoa kohti)"
+  },
+  "design": {
+    "estimate_unpriced": {
+      "fail": "Nimikkeellä '{position}' ei ole yksikköhintaa, joten suunnitelman kustannusarvio jättää sen pois.",
+      "suggestion": "Anna yksikköhinta tai valitse nimikkeelle kustannuserä."
+    },
+    "revision_awaiting_decision": {
+      "fail": "Mallin revisio {number} on odottanut hyväksyntää {days} päivää.",
+      "suggestion": "Hyväksy tai hylkää revisio, jotta kustannusarvio seuraa nykyistä mallia."
+    },
+    "estimate_quantity_missing": {
+      "fail": "Nimikkeellä '{position}' ei ole mallista saatua määrää, tai osalta sen elementeistä puuttuu mitattu määrä.",
+      "suggestion": "Tarkista, että valituilla elementeillä on mitattu määrä, tai syötä määrä käsin."
+    },
+    "brief_plausible": {
+      "unknown_type": "Rakennustyyppi '{value}' ei ole tiedossa.",
+      "gfa_invalid": "Bruttoalan on oltava positiivinen luku.",
+      "storeys_invalid": "Kerrosmäärän on oltava kokonaisluku, vähintään 1.",
+      "storeys_over_type_max": "Tämä rakennustyyppi suunnitellaan enintään {max} kerroksiseksi.",
+      "quality_invalid": "Laadun on oltava edullinen, tavallinen tai korkea.",
+      "height_over_limit": "Kerrokset ulottuvat {height} m:iin, yli korkeusrajan {limit} m.",
+      "clear_height_below_minimum": "Vapaa huonekorkeus {clear} m alittaa maan vähimmäisarvon {minimum} m.",
+      "storey_too_small": "Jokainen kerros olisi {footprint} m2, alle vähimmäisarvon {minimum} m2.",
+      "footprint_over_plot": "Rakennusala {footprint} m2 on suurempi kuin tontti {plot} m2.",
+      "fx_invalid": "Vaihtokurssin on oltava positiivinen luku.",
+      "source_missing": "Mikään lähde ei anna arvoa '{field}' tälle rakennustyypille; anna se tilaohjelmassa.",
+      "wwr_invalid": "Ikkunaosuuden on oltava välillä 0 ja 1.",
+      "value_invalid": "Arvon '{field}' on oltava positiivinen luku uskottavalla välillä."
+    }
+  },
+  "bim_link": {
+    "elements_unlinked": {
+      "fail": "Malli {model}: {count} tyypin {element_type} elementtiä ei ole linkitetty mihinkään laskelman nimikkeeseen.",
+      "suggestion": "Linkitä elementit BIM-katseluohjelmassa tai anna nimikkeelle yksikkö, jota malli mittaa (m, m2, m3, kg, kpl)."
+    },
+    "position_no_elements": {
+      "fail": "Nimike {ordinal} on sidottu malliin {model}, mutta yhtään sen mallin elementtiä ei ole linkitetty siihen.",
+      "suggestion": "Linkitä elementit BIM-katseluohjelmassa tai anna nimikkeelle yksikkö, jota malli mittaa (m, m2, m3, kg, kpl)."
+    },
+    "unit_no_quantity": {
+      "fail": "Nimike {ordinal} yksikössä {unit} ei saa määrää {count} linkitetystä elementistään: mallissa ei ole niille sen ulottuvuuden arvoa.",
+      "suggestion": "Linkitä elementit BIM-katseluohjelmassa tai anna nimikkeelle yksikkö, jota malli mittaa (m, m2, m3, kg, kpl)."
+    },
+    "suggestion": "Linkitä elementit BIM-katseluohjelmassa tai anna nimikkeelle yksikkö, jota malli mittaa (m, m2, m3, kg, kpl)."
+  },
+  "cost_types": {
+    "position_unsplit": {
+      "fail": "Kohteella {line} ei ole resursseja, joten koko budjetti meni kohtaan Muu",
+      "suggestion": "Lisää nimikkeen resurssit tai siirrä summa oikealle kustannuslajille"
+    },
+    "resources_unpriced": {
+      "fail": "{line}:n resursseilla on hinta valuutassa, jolle ei ole valuuttakurssia projektin valuuttaan, joten ne eivät osallistuneet jakoon: {resources}",
+      "suggestion": "Lisää valuuttakurssi projektin valuuttaasetuksiin ja luo budjetti sitten uudelleen"
+    },
+    "unknown_type": {
+      "fail": "Kohteen {line} luokka \"{category}\" ei ole kustannuslaji",
+      "suggestion": "Aseta riville työ, materiaali, kalusto, aliurakka tai muu"
+    }
+  },
+  "invoice_posting": {
+    "within_commitment": {
+      "fail": "Lasku {invoice} ylittää kohteessa {commitment} vielä avoinna olevan summan {remaining} määrällä {excess}",
+      "suggestion": "Hyväksy sitoumusta korottava muutostilaus tai korjaa laskun summa"
+    },
+    "commitment_currency": {
+      "fail": "Lasku {invoice} on valuutassa {invoice_currency}, mutta {commitment} on valuutassa {commitment_currency}",
+      "suggestion": "Kirjaa lasku sen tilauksen tai aliurakan valuutassa"
+    },
+    "commitment_retention": {
+      "fail": "Lasku {invoice} pidättää {retention}, vähemmän kuin kohteessa {commitment} sovittu pidätys {expected} ({percent}%)",
+      "suggestion": "Pidätä sovittu summa tai kirjaa, miksi se ei koske tätä"
+    },
+    "duplicate_number": {
+      "fail": "Tämän toimittajan laskunumero {invoice} on jo kirjattu",
+      "fail_other_project": "Tämän toimittajan laskunumero {invoice} on jo kirjattu toiseen projektiin",
+      "suggestion": "Avaa aiempi lasku; peru tämä, jos kyseessä on sama asiakirja"
+    },
+    "possible_duplicate": {
+      "fail": "Laskulla {invoice} on sama toimittaja, summa ({amount}) ja päivä ({on}) kuin laskulla {other}",
+      "suggestion": "Tarkista, ettei samaa laskua ole kirjattu kahdesti eri numerolla"
+    },
+    "payment_date_before_invoice": {
+      "fail": "Maksu on ajoitettu päivälle {scheduled}, ennen laskun päivää {invoice_date}",
+      "suggestion": "Ajoita maksu laskun päivälle tai myöhemmäksi"
+    },
+    "unallocated_change_order": {
+      "fail": "Muutokset, joita ei lasketa sitoumukseen {commitment} ennen jakoa: {count}",
+      "suggestion": "Jaa tämä muutos: anna kunkin koskemansa tilauksen tai aliurakan osuus"
+    },
+    "po_line_within_balance": {
+      "fail": "Laskun {invoice} rivi {line} ylittää jäljellä olevan saldon {balance} määrällä {excess}",
+      "suggestion": "Hyväksy ylityksen kattava muutos tai korjaa rivin summa"
+    }
+  },
+  "invoice_release": {
+    "overdue_unreleased": {
+      "fail": "Lasku {invoice} piti maksaa {scheduled} eikä sitä ole siirretty kirjanpitoon",
+      "suggestion": "Ota se mukaan kirjausvientiin tai siirrä suunniteltua maksupäivää"
+    }
+  },
+  "co_allocation": {
+    "sum": {
+      "fail": "Muutoksen {code} jako on yhteensä {allocated}, ei sen summa {amount}",
+      "suggestion": "Korjaa jako niin, että se vastaa muutoksen summaa"
+    },
+    "missing": {
+      "fail": "Muutos {code} koskee sitoumuksia: {count} eikä sitä ole jaettu",
+      "suggestion": "Jaa tämä muutos: anna summa kullekin tilaukselle tai aliurakalle"
+    }
+  },
+  "boq_quantity_link": {
+    "inherit_missing_variables": {
+      "fail": "Nimike {ordinal}: {left_out}/{total} ylemmän osion elementiltä puuttuu {variables}, joten ne jätetään pois määrästä",
+      "suggestion": "Lisää ominaisuus mallin elementeille tai anna muuttujalle kiinteä arvo nimikkeen kaavassa"
+    },
+    "inherit_ancestor_without_elements": {
+      "fail": "Nimike {ordinal} saa määränsä ylemmästä osiosta, mutta mikään sen yläpuolinen osio ei ole enää linkitetty mallin elementteihin",
+      "suggestion": "Linkitä osio uudelleen mallin elementteihin tai anna nimikkeelle omat elementit tai käsin syötetty määrä"
     }
   }
 }

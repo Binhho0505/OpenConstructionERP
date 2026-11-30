@@ -48,6 +48,8 @@ Endpoints:
     GET    /positions/{id}/quantity-links     - List model→position quantity links
     POST   /positions/{id}/quantity-links     - Bind a position quantity to BIM elements
     DELETE /positions/{id}/quantity-links/{lid} - Delete a quantity link
+    PATCH  /positions/{id}/quantity-links/{lid} - Replace imposed variables of a link
+    GET    /boqs/{id}/quantity-links          - Every link of a bill with its health
     POST   /boqs/{id}/quantity-links/refresh  - Re-pull bound quantities (review only)
     POST   /boqs/{id}/quantity-links/apply    - Apply re-pulled quantities (confirm)
     GET    /boqs/{id}/compare/{other_id}      - Line-level compare of two BOQs
@@ -124,6 +126,7 @@ from app.modules.boq.exchange_fidelity_router import exchange_fidelity_router
 from app.modules.boq.exchange_fidelity_service import with_exchange_fidelity
 from app.modules.boq.exchange_formats import ExchangeCatalogue, build_catalogue
 from app.modules.boq.gaeb_exchange_router import gaeb_exchange_router
+from app.modules.boq.importers._encoding import is_malformed_cell, parse_numeric_cell
 from app.modules.boq.importers.excel import (
     _parse_csv,
     _parse_rows_from_csv,
@@ -160,6 +163,7 @@ from app.modules.boq.schemas import (
     BOQListByProjectsRequest,
     BOQListItem,
     BOQResponse,
+    BOQRevisionLineage,
     BOQStatisticsResponse,
     BOQUpdate,
     BOQWithPositions,
@@ -198,18 +202,25 @@ from app.modules.boq.schemas import (
     MarkupListResponse,
     MarkupResponse,
     MarkupUpdate,
+    PeerLinkRequest,
+    PeerLinkResponse,
     PositionCO2Detail,
+    PositionComposition,
     PositionCreate,
     PositionLinksResponse,
     PositionResponse,
     PositionUpdate,
     PrerequisiteItem,
+    PriceAlignmentApplyRequest,
+    PriceAlignmentApplyResult,
+    PriceAlignmentPreview,
     PricingAnomaly,
     QuantityLinkApplyRequest,
     QuantityLinkApplyResponse,
     QuantityLinkCreate,
     QuantityLinkRefreshResponse,
     QuantityLinkResponse,
+    QuantityLinkUpdate,
     RateMatch,
     ResourceCodeLookupResponse,
     ResourcePositionRef,
@@ -411,6 +422,20 @@ async def _verify_boqs_owner(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=translate("errors.boq_not_found", locale=get_locale()),
         )
+
+
+async def _verify_boq_project(session: SessionDep, boq_id: uuid.UUID, user_id: str) -> None:
+    """Resolve the bill's project and run the shared project access check on it (404 when missing or denied)."""
+    from sqlalchemy import select
+
+    from app.modules.boq.models import BOQ
+
+    project_id = (await session.execute(select(BOQ.project_id).where(BOQ.id == boq_id))).scalar_one_or_none()
+    if project_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=translate("errors.boq_not_found", locale=get_locale())
+        )
+    await verify_project_access(project_id, user_id, session)
 
 
 async def _verify_project_owner_for_boq(
@@ -623,10 +648,12 @@ async def _position_to_response_with_links(
     they don't pay a per-row link query.
     """
     resp = _position_to_response(position)
-    if getattr(position, "link_role", None) == "master":
+    if getattr(position, "link_role", None) in ("master", "peer"):
         try:
             links = await service.list_links(position.id)  # type: ignore[attr-defined]
-            resp.linked_instance_count = links.instance_count
+            resp.linked_instance_count = (
+                links.instance_count if position.link_role == "master" else max(0, links.peer_count - 1)  # type: ignore[attr-defined]
+            )
         except Exception:  # noqa: BLE001 - count is advisory, never break
             _log.debug("linked_instance_count enrichment failed", exc_info=True)
     # Issue #127: merge the transient propagation/unlink outcome (set by
@@ -2159,27 +2186,61 @@ async def create_revision(
     session: SessionDep,
     service: BOQService = Depends(_get_service),
 ) -> BOQResponse:
-    """Create a new revision of a BOQ.
+    """Create the next formal revision (R1, R2, ...) of a BOQ.
 
-    Duplicates the entire BOQ (positions + markups) and links the copy
-    back to the original via parent_estimate_id for revision tracking.
+    Duplicates the entire BOQ (positions + markups), links the copy back to
+    the source via parent_estimate_id and numbers it within its lineage.
     """
     await _verify_boq_owner(session, boq_id, _user_id, payload)
+    from app.modules.boq.revisions import RevisionService
+
     # Ensure Projects model is registered in SQLAlchemy metadata (FK resolution)
     from app.modules.projects import models as _proj_models  # noqa: F401
 
-    new_boq = await service.duplicate_boq(boq_id)
-    new_boq_id = new_boq.id  # Capture before session expires attributes
-    # Link the new BOQ to the original as its revision parent
-    await service.boq_repo.update_fields(
-        new_boq_id,
-        parent_estimate_id=boq_id,
-        status="draft",
-        is_locked=False,
-        created_by=uuid.UUID(str(_user_id)),
+    created = await RevisionService(session).create_revision(boq_id, user_id=uuid.UUID(str(_user_id)))
+    new_boq_id = created.id
+    response = BOQResponse.model_validate(created)
+    await _log_activity(
+        service,
+        user_id=_user_id,
+        action="revision_created",
+        target_type="boq",
+        description=f"Created revision '{response.name}'",
+        boq_id=new_boq_id,
+        target_id=new_boq_id,
+        changes={"source_boq_id": str(boq_id)},
     )
-    refreshed = await service.get_boq(new_boq_id)
-    return BOQResponse.model_validate(refreshed)
+    return response
+
+
+@router.get(
+    "/boqs/{boq_id}/revisions/",
+    response_model=BOQRevisionLineage,
+    summary="Formal revision lineage of a BOQ",
+    dependencies=[Depends(RequirePermission("boq.read"))],
+)
+async def get_revision_lineage(
+    boq_id: uuid.UUID,
+    user_id: CurrentUserId,
+    session: SessionDep,
+) -> BOQRevisionLineage:
+    """Every formal revision linked to this BOQ (R0 to Rn), oldest first, with totals.
+
+    Pure read. The walk stays inside the BOQ's own project, so the access check
+    on this BOQ's project covers every revision returned.
+    """
+    from sqlalchemy import select
+
+    from app.modules.boq.models import BOQ
+    from app.modules.boq.revisions import RevisionService
+
+    project_id = (await session.execute(select(BOQ.project_id).where(BOQ.id == boq_id))).scalar_one_or_none()
+    if project_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=translate("errors.boq_not_found", locale=get_locale())
+        )
+    await verify_project_access(project_id, user_id, session)
+    return await RevisionService(session).lineage(boq_id)
 
 
 # ── Position CRUD ─────────────────────────────────────────────────────────────
@@ -2337,6 +2398,43 @@ async def bulk_add_positions(
 
 
 @router.get(
+    "/positions/{position_id}/composition/",
+    response_model=PositionComposition,
+    summary="Check that a position's resources add up to its unit rate",
+    dependencies=[Depends(RequirePermission("boq.read"))],
+)
+async def inspect_position_composition(
+    position_id: uuid.UUID,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: BOQService = Depends(_get_service),
+) -> PositionComposition:
+    """Re-derive the unit rate from the resource rows and list per-row issues. Writes nothing."""
+    from app.modules.boq.composition_check import inspect_composition
+
+    existing = await service.position_repo.get_by_id(position_id)
+    if existing is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=translate("errors.position_not_found", locale=get_locale())
+        )
+    await _verify_boq_owner(session, existing.boq_id, user_id, payload)
+    owning_boq = await service.boq_repo.get_by_id(existing.boq_id)
+    if owning_boq is not None:
+        await verify_project_access(owning_boq.project_id, str(user_id), session)
+    base, fx_map = await service._resolve_project_fx(existing.boq_id)
+    return PositionComposition(
+        **inspect_composition(
+            unit_rate=existing.unit_rate,
+            quantity=existing.quantity,
+            metadata=existing.metadata_,
+            fx_rates_map=fx_map,
+            base_currency=base,
+        )
+    )
+
+
+@router.get(
     "/positions/{position_id}",
     response_model=PositionResponse,
     summary="Get position by id",
@@ -2446,6 +2544,31 @@ async def bulk_update_positions(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
+
+
+@router.post(
+    "/boqs/{boq_id}/positions/link-peers/",
+    response_model=PeerLinkResponse,
+    summary="Link the occurrences of a recurring line",
+    description=(
+        "Links lines of one bill as occurrences of the same work. The lines take the description, unit, "
+        "rate, classification and resources of source_id and keep their own quantity; afterwards an edit "
+        "of any of them reaches the others. A source that is already linked takes the lines into its group."
+    ),
+    dependencies=[Depends(RequirePermission("boq.update"))],
+)
+async def link_peer_lines(
+    boq_id: uuid.UUID,
+    data: PeerLinkRequest,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: BOQService = Depends(_get_service),
+) -> PeerLinkResponse:
+    """Link occurrences (issue #593); see :meth:`BOQService.link_peer_lines`."""
+    await _verify_boq_owner(session, boq_id, user_id, payload)
+    result = await service.link_peer_lines(boq_id, data.ids, data.source_id, actor_id=user_id)
+    return PeerLinkResponse(**result)
 
 
 @router.post(
@@ -2614,6 +2737,82 @@ class _ResourceVariantRepickBody(BaseModel):
             "``available_variants`` array. Matches ``CostVariant.label``."
         ),
     )
+
+
+class ResourceReplaceBody(BaseModel):
+    """Confirmed replacement of one resource row by a matched cost item."""
+
+    cost_item_id: uuid.UUID
+    score: float | None = Field(default=None, ge=0, le=1, description="Match confidence the user saw, 0..1")
+    quantity: Decimal | None = Field(default=None, ge=0, description="Keep the old quantity when omitted")
+    version: int | None = Field(default=None, description="Position version the user read (409 when stale)")
+
+
+@router.post(
+    "/positions/{position_id}/resources/{resource_idx}/replace/",
+    response_model=PositionResponse,
+    summary="Replace a resource row by a matched cost item",
+    dependencies=[Depends(RequirePermission("boq.update"))],
+)
+async def replace_position_resource(
+    position_id: uuid.UUID,
+    resource_idx: int,
+    data: ResourceReplaceBody,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: BOQService = Depends(_get_service),
+) -> PositionResponse:
+    """Swap one resource row for a cost item the user picked from the ranked matches.
+
+    Quantity and type of the old row stay; price, unit, name and code come
+    from the cost item. The unit rate of the position is re-derived by the
+    normal update. A locked bill answers 409, an unknown row or an unusable
+    candidate (inactive, negative rate) 422.
+    """
+    from app.modules.boq.resource_replace import CandidateNotUsableError, replacement_row
+
+    existing = await service.position_repo.get_by_id(position_id)
+    if existing is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=translate("errors.position_not_found", locale=get_locale())
+        )
+    await _verify_boq_owner(session, existing.boq_id, user_id, payload)
+    owning_boq = await service.boq_repo.get_by_id(existing.boq_id)
+    if owning_boq is not None:
+        await verify_project_access(owning_boq.project_id, str(user_id), session)
+    await service._ensure_boq_writable(existing.boq_id)
+    meta = dict(existing.metadata_) if isinstance(existing.metadata_, dict) else {}
+    rows = [dict(r) if isinstance(r, dict) else {} for r in (meta.get("resources") or [])]
+    if resource_idx < 0 or resource_idx >= len(rows):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"resource_idx {resource_idx} is out of range"
+        )
+    item = await CostItemRepository(session).get_by_id(data.cost_item_id)
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cost item not found")
+    if item.metadata_ and item.metadata_.get("variants"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Cost item has variants, pick one in the cost database",
+        )
+    from app.modules.costs.router import _resolve_currency
+
+    try:
+        rows[resource_idx] = replacement_row(
+            rows[resource_idx],
+            item=item,
+            currency=_resolve_currency(item.currency, getattr(item, "region", None)),
+            score=data.score,
+            quantity=data.quantity,
+        )
+    except CandidateNotUsableError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    meta["resources"] = rows
+    position = await service.update_position(
+        position_id, PositionUpdate(metadata=meta, version=data.version), actor_id=user_id
+    )
+    return _position_to_response(position)
 
 
 @router.patch(
@@ -2975,7 +3174,10 @@ async def reorder_positions(
     raw_ids = data.get("position_ids", [])
     if len(raw_ids) > 50_000:
         raise HTTPException(status_code=400, detail="Cannot reorder more than 50,000 positions at once")
-    position_ids = [uuid.UUID(pid) if isinstance(pid, str) else pid for pid in raw_ids]
+    try:
+        position_ids = [pid if isinstance(pid, uuid.UUID) else uuid.UUID(str(pid)) for pid in raw_ids]
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="position_ids must contain position UUIDs only") from exc
     await service.reorder_positions(boq_id, position_ids)
     await _log_activity(
         service,
@@ -3264,17 +3466,75 @@ async def create_quantity_link(
             detail=translate("errors.position_not_found", locale=get_locale()),
         )
     await _verify_boq_owner(session, existing.boq_id, user_id, payload)
+    if data.element_source == "inherit" and data.replace_own:
+        # Replacing the line's own links removes BIM element links, which
+        # takes the same permission as removing them on the BIM side.
+        await RequirePermission("bim.delete")(payload)
     link = await service.create_quantity_link(position_id, data, created_by=user_id)
+    if data.element_source == "inherit":
+        description = "Quantity taken from the model elements of the section above"
+    else:
+        description = (
+            f"Bound {data.quantity_field or data.formula} → quantity from "
+            f"{len(data.element_stable_ids)} model element(s)"
+        )
     await _log_activity(
         service,
         user_id=user_id,
         action="quantity_link_created",
         target_type="position",
-        description=(f"Bound {data.quantity_field} → quantity from {len(data.element_stable_ids)} model element(s)"),
+        description=description,
         boq_id=existing.boq_id,
         target_id=position_id,
     )
     return link
+
+
+@router.patch(
+    "/positions/{position_id}/quantity-links/{link_id}",
+    response_model=QuantityLinkResponse,
+    summary="Replace the imposed variables of a quantity link",
+    dependencies=[Depends(RequirePermission("boq.update"))],
+)
+async def update_quantity_link(
+    position_id: uuid.UUID,
+    link_id: uuid.UUID,
+    data: QuantityLinkUpdate,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: BOQService = Depends(_get_service),
+) -> QuantityLinkResponse:
+    """Change the rule only; the quantity moves on the next refresh and apply."""
+    existing = await service.position_repo.get_by_id(position_id)
+    if existing is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=translate("errors.position_not_found", locale=get_locale()),
+        )
+    await _verify_boq_owner(session, existing.boq_id, user_id, payload)
+    link = await service.quantity_link_repo.get_by_id(link_id)
+    if link is None or link.position_id != position_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quantity link not found")
+    return await service.update_quantity_link(link_id, data)
+
+
+@router.get(
+    "/boqs/{boq_id}/quantity-links/",
+    response_model=list[QuantityLinkResponse],
+    summary="List every quantity link of a bill with its health",
+    dependencies=[Depends(RequirePermission("boq.read"))],
+)
+async def list_boq_quantity_links(
+    boq_id: uuid.UUID,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: BOQService = Depends(_get_service),
+) -> list[QuantityLinkResponse]:
+    """All links of the bill, so the grid can mark lines whose quantity left elements out."""
+    await _verify_boq_owner(session, boq_id, user_id, payload)
+    return await service.list_boq_quantity_links(boq_id)
 
 
 @router.delete(
@@ -3837,7 +4097,7 @@ _COUNTRY_RULE_SETS: dict[str, list[str]] = {
     "FR": ["dpgf"],
     "BR": ["sinapi"],
     "RU": ["gesn"],
-    "CN": ["gbt50500"],
+    "CN": ["gbt50500", "cn_vat"],
     "IN": ["cpwd"],
     "TR": ["birimfiyat"],
     "JP": ["sekisan"],
@@ -3877,7 +4137,7 @@ _COUNTRY_RULE_SETS: dict[str, list[str]] = {
     # neither.
     "RO": ["romania", "din276"],
     "GR": ["greece", "din276"],
-    "UA": ["ukraine", "din276"],
+    "UA": ["ukraine", "din276", "norm_base", "public_funding", "vat_rate"],
     "HR": ["din276"],
     "CZ": ["din276"],
     "BE": ["din276"],
@@ -3885,6 +4145,8 @@ _COUNTRY_RULE_SETS: dict[str, list[str]] = {
     # Italy. Without this row an Italian project created with no pack active
     # validated its computo against no Italian rule at all.
     "IT": ["italy"],
+    # Hong Kong: Cap. 652 payment terms, the CIC and CWR levies, no tax line.
+    "HK": ["hongkong"],
 }
 
 
@@ -4080,6 +4342,8 @@ async def _run_import_validation(
                 # Carry metadata so GAEB rules can read the imported OZ-Maske,
                 # phase and Provis flags right after a GAEB import.
                 "metadata": getattr(pos, "metadata_", None) or getattr(pos, "metadata", None) or {},
+                "link_role": getattr(pos, "link_role", None),
+                "link_group_id": (str(pos.link_group_id) if getattr(pos, "link_group_id", None) else None),
             }
             for pos in boq_data.positions
         ]
@@ -4158,6 +4422,48 @@ async def recalculate_rates(
     """
     await _verify_boq_owner(session, boq_id, _user_id, payload)
     return await service.recalculate_rates(boq_id)
+
+
+@router.get(
+    "/boqs/{boq_id}/price-alignment/",
+    summary="Preview resource price alignment with a price sheet",
+    response_model=PriceAlignmentPreview,
+    dependencies=[Depends(RequirePermission("boq.read"))],
+)
+async def preview_price_alignment(
+    boq_id: uuid.UUID,
+    _user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    region: str = Query(..., min_length=1, max_length=50, description="Region of the resource price sheet."),
+) -> PriceAlignmentPreview:
+    """List resources whose price in the bill differs from the region's price sheet. Writes nothing."""
+    from app.modules.boq.price_alignment import preview_alignment
+
+    await _verify_boq_project(session, boq_id, _user_id)
+    return PriceAlignmentPreview(**await preview_alignment(session, boq_id, region))
+
+
+@router.post(
+    "/boqs/{boq_id}/price-alignment/apply/",
+    summary="Align selected resource prices with a price sheet",
+    response_model=PriceAlignmentApplyResult,
+    dependencies=[Depends(RequirePermission("boq.update"))],
+)
+async def apply_price_alignment(
+    boq_id: uuid.UUID,
+    body: PriceAlignmentApplyRequest,
+    _user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+) -> PriceAlignmentApplyResult:
+    """Rewrite the selected resources' rows at the sheet price and re-derive unit rates. 409 on a locked bill."""
+    from app.modules.boq.price_alignment import apply_alignment
+
+    await _verify_boq_project(session, boq_id, _user_id)
+    return PriceAlignmentApplyResult(
+        **await apply_alignment(session, boq_id, body.region, body.resource_keys, user_id=_user_id)
+    )
 
 
 @router.post(
@@ -4243,6 +4549,8 @@ async def validate_boq(
             # imported OZ-Maske, phase and Provis flags (a Bedarfsposition may
             # legitimately be unpriced) instead of re-deriving them.
             "metadata": getattr(pos, "metadata_", None) or getattr(pos, "metadata", None) or {},
+            "link_role": getattr(pos, "link_role", None),
+            "link_group_id": (str(pos.link_group_id) if getattr(pos, "link_group_id", None) else None),
         }
         for pos in boq_data.positions
     ]
@@ -4290,6 +4598,12 @@ async def validate_boq(
     branch_block = await BranchService(session).divergence(boq_id)
     if branch_block is not None:
         markup_context["branch"] = branch_block
+    # Where this bill stands in its formal revision lineage, for the boq.revision.* rules.
+    from app.modules.boq.revisions import RevisionService
+
+    revision_block = await RevisionService(session).rule_block(boq_id)
+    if revision_block is not None:
+        markup_context["revision"] = revision_block
     # The applied risk contingency against the current risk inputs, for the boq.risk.* rules.
     from app.modules.boq.risk_contingency import RiskContingencyService
 
@@ -4327,8 +4641,10 @@ async def validate_boq(
                     {
                         "positions": positions_data,
                         "markups": markups_data,
+                        "tax_included_in_prices": boq_data.tax_included_in_prices,
                         **markup_context,
                         "drawing_refs": await _drawing_refs_for_rules(session, boq_id, boq_data.project_id),
+                        "quantity_links": await service.quantity_link_rule_block(boq_id),
                     },
                 ),
             ),
@@ -5962,7 +6278,7 @@ async def export_boq_pdf(
 )
 @router.get(
     "/boqs/{boq_id}/export/gaeb/",
-    summary="Export BOQ as GAEB XML 3.3 (X83 Angebotsaufforderung default, ?format=x84 for Angebotsabgabe)",
+    summary="Export BOQ as GAEB XML 3.3 (X83 call for bids default, ?format=x84 bid, ?format=x86 award)",
     dependencies=[Depends(RequirePermission("boq.export"))],
 )
 async def export_boq_gaeb(
@@ -5974,14 +6290,17 @@ async def export_boq_gaeb(
     # NB: query-string alias is still ``?format=x84`` for backward-compat with
     # the documented URL; the Python parameter is ``gaeb_format`` to avoid
     # shadowing the stdlib ``format`` builtin used by the XML builder.
-    gaeb_format: Literal["x83", "x84"] = Query(
+    gaeb_format: Literal["x83", "x84", "x86"] = Query(
         "x83",
         alias="format",
         description=(
             "GAEB DA phase to emit. ``x83`` = Angebotsaufforderung (call for "
             "bids, DP 83, unpriced). ``x84`` = Angebotsabgabe (bid "
             "submission, DP 84, priced). An X84 is a plain Hauptangebot "
-            "unless ``bid_type=alternate`` is also passed."
+            "unless ``bid_type=alternate`` is also passed. ``x86`` = "
+            "Auftragserteilung (award, DP 86): the bill with its texts and "
+            "prices, refused with 409 ``bill_changed_since_import`` when the "
+            "bill no longer matches the file it was imported from."
         ),
     ),
     bid_type: Literal["main", "alternate"] = Query(
@@ -6046,6 +6365,8 @@ async def _build_gaeb_export(
     """The GAEB DA XML export of a bill, built in memory with the writer's trace."""
     from app.modules.projects.repository import ProjectRepository
 
+    if gaeb_format == "x86":
+        await _refuse_changed_bill(session, boq_id)
     boq_data = await service.get_boq_structured_for_export(boq_id, embed_markups)
     await _stamp_drawing_refs(session, boq_data)
 
@@ -6069,7 +6390,7 @@ async def _build_gaeb_export(
         trace=trace,
     )
 
-    ext = "X84" if gaeb_format == "x84" else "X83"
+    ext = gaeb_format.upper()
     return _BuiltExport(
         content=xml_content.encode("utf-8"),
         filename=f"{boq_data.name}.{ext}",
@@ -6081,6 +6402,20 @@ async def _build_gaeb_export(
         project_id=boq_data.project_id,
         trace=trace,
     )
+
+
+async def _refuse_changed_bill(session: Any, boq_id: uuid.UUID) -> None:
+    """409 when the bill moved away from the file it was imported from (an X86 must answer that file)."""
+    from app.modules.boq.exchange_source import BILL_CHANGED, bill_state
+    from app.modules.boq.repository import PositionRepository
+
+    positions = await PositionRepository(session).list_all_for_boq(boq_id)
+    state = await bill_state(session, boq_id, positions)
+    if state["changed"]:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": BILL_CHANGED, "differences": state["differences"][:50]},
+        )
 
 
 @router.get(
@@ -6174,6 +6509,7 @@ def build_gaeb_xml(
     gaeb_format: str,
     bid_type: str = "main",
     trace: list[dict[str, Any]] | None = None,
+    contractor_name: str = "",
 ) -> str:
     """Build a schema-valid GAEB DA XML 3.3 document string.
 
@@ -6181,7 +6517,9 @@ def build_gaeb_xml(
     XSD without booting the app. ``boq_data`` is a ``BOQWithSections`` (or any
     object exposing ``name``, ``sections``, ``positions``, ``markups``,
     ``direct_cost`` and ``net_total``). ``gaeb_format`` is ``"x83"``
-    (Angebotsaufforderung, unpriced) or ``"x84"`` (Angebotsabgabe, priced).
+    (Angebotsaufforderung, unpriced), ``"x84"`` (Angebotsabgabe, priced) or
+    ``"x86"`` (Auftragserteilung, the award: the X83 bill with its full texts and
+    the agreed prices, ``contractor_name`` as the awarded firm in ``CTR``).
 
     ``bid_type`` applies to X84 only: ``"main"`` (default) emits a plain
     Hauptangebot; ``"alternate"`` marks the bid as a Nebenangebot - positions
@@ -6207,7 +6545,7 @@ def build_gaeb_xml(
     # the 3.0 namespace (.../GAEB_DA_XML/200407) while GAEBInfo/Version said
     # "3.3", which fails XSD validation against the 3.3 schema. DP 83 and 84
     # share the DA83/DA84 envelope; we emit the matching DA<nn>/3.3 URI.
-    dp_code = "84" if gaeb_format == "x84" else "83"
+    dp_code = {"x84": "84", "x86": "86"}.get(gaeb_format, "83")
     ns = f"http://www.gaeb.de/GAEB_DA_XML/DA{dp_code}/3.3"
     ET.register_namespace("", ns)
 
@@ -6234,7 +6572,10 @@ def build_gaeb_xml(
     # forbids UP/IT on items and Totals on the LV. X84 (Angebotsabgabe) is the
     # priced bid: it carries UP/IT, Totals, and priced MarkupItems. We emit the
     # phase-correct element set for each so both validate against the 3.3 XSD.
-    is_priced = dp_code == "84"
+    is_priced = dp_code in ("84", "86")
+    # The award restates the bill as the call for bids did (texts, labels);
+    # only the bid return is the restricted, text-less priced set.
+    full_text = dp_code != "84"
 
     # ── PrjInfo. The X84 schema restricts PrjInfo to NamePrj + LblPrj only;
     # the X83 schema uses the full base type (which also allows Cur). Emit the
@@ -6249,7 +6590,7 @@ def build_gaeb_xml(
     prj_label = str(gaeb_header.get("project_label") or "").strip()
     prj_info = ET.SubElement(gaeb, "PrjInfo")
     ET.SubElement(prj_info, "NamePrj").text = prj_number[:60]
-    if is_priced:
+    if not full_text:
         ET.SubElement(prj_info, "LblPrj").text = (prj_label or project_name or "")[:60]
     else:
         if prj_label:
@@ -6283,7 +6624,7 @@ def build_gaeb_xml(
     if is_priced:
         ctr = ET.SubElement(award, "CTR")
         addr = ET.SubElement(ctr, "Address")
-        ET.SubElement(addr, "Name1").text = "OpenConstructionERP"
+        ET.SubElement(addr, "Name1").text = (contractor_name.strip() or "OpenConstructionERP")[:40]
         ET.SubElement(addr, "Street").text = "-"
         ET.SubElement(addr, "PCode").text = "-"
         ET.SubElement(addr, "City").text = "-"
@@ -6306,7 +6647,7 @@ def build_gaeb_xml(
                 "priced": is_priced,
             }
         )
-    if not is_priced:
+    if full_text:
         ET.SubElement(boq_info, "LblBoQ").text = (project_name or boq_data.name or "")[:60]
         ET.SubElement(boq_info, "Date").text = today
         # OutlCompl is a closed enum (AllTxt / OutTxt / DetailTxt).
@@ -6482,7 +6823,7 @@ def build_gaeb_xml(
         desc = ET.SubElement(item, "Description")
         complete = ET.SubElement(desc, "CompleteText")
         detail = ET.SubElement(complete, "DetailTxt")
-        if not is_priced:
+        if full_text:
             text_el = ET.SubElement(detail, "Text")
             for line in (text or "").split("\n"):
                 p = ET.SubElement(text_el, "p")
@@ -6647,7 +6988,7 @@ def build_gaeb_xml(
                     "up": up_s if is_priced else None,
                     "it": it_s if is_priced else None,
                     "qu": qu_written,
-                    "text_written": not is_priced,
+                    "text_written": full_text,
                 }
             )
         # AI Act art. 50(2): a row a model produced carries a parsable
@@ -6660,16 +7001,16 @@ def build_gaeb_xml(
         short_text = str(getattr(pos, "description", "") or "")
         long_text = str(meta.get("gaeb_long_text") or "").strip()
         description = long_text or short_text
-        if ai_line and not is_priced:
+        if ai_line and full_text:
             description = f"{description}\n{ai_line}"
-        if drawing_line and not is_priced:
+        if drawing_line and full_text:
             description = f"{description}\n{drawing_line}"
-        _set_description(item, description, short_text if (long_text or is_priced) else "")
+        _set_description(item, description, short_text if (long_text or not full_text) else "")
         # Schema order: BidComm follows Description in the X84 Item.
         comm_lines = _alt_rationale_lines(pos) if is_alternate_bid else []
-        if ai_line and is_priced:
+        if ai_line and not full_text:
             comm_lines = [*comm_lines, ai_line]
-        if drawing_line and is_priced:
+        if drawing_line and not full_text:
             comm_lines = [*comm_lines, drawing_line]
         if comm_lines:
             _set_ml_text(item, "BidComm", "\n".join(comm_lines))
@@ -6784,7 +7125,7 @@ def build_gaeb_xml(
             sec = sections_by_oz.get(".".join(path))
             if sec is not None:
                 ctgy.set("ID", _source_id(_pos_meta(sec), "oeCtgy"))
-            if not is_priced:
+            if full_text:
                 label = str(getattr(sec, "description", "") or "") if sec is not None else ""
                 _set_ml_text(ctgy, "LblTx", label or ".".join(path))
 
@@ -6832,7 +7173,7 @@ def build_gaeb_xml(
                 ID=_mint_id("oeCtgy"),
                 RNoPart=_rnopart(_leaf_segment(sec_ordinal, ""), 0),
             )
-            if not is_priced:
+            if full_text:
                 _set_ml_text(ctgy, "LblTx", section.description or sec_ordinal)
             ctgy_body = ET.SubElement(ctgy, "BoQBody")
             if section.positions:
@@ -6856,7 +7197,7 @@ def build_gaeb_xml(
         # category list). Kept distinct from sections; no label needed.
         if boq_data.positions:
             ung = ET.SubElement(boq_body, "BoQCtgy", ID=_mint_id("oeCtgy"), RNoPart=_rnopart("U", 0))
-            if not is_priced:
+            if full_text:
                 _set_ml_text(ung, "LblTx", "Ungrouped Positions")
             ung_body = ET.SubElement(ung, "BoQBody")
             ung_list = ET.SubElement(ung_body, "Itemlist")
@@ -7033,21 +7374,7 @@ def _parse_numeric_cell(value: Any) -> tuple[float | None, str | None]:
     so callers can return a 400 with row + offending text rather than
     silently zero-filling and crashing later in the rollup.
     """
-    if value is None:
-        return 0.0, None
-    if isinstance(value, bool):
-        # ``bool`` is an ``int`` subclass - explicitly reject so True/False
-        # is not silently accepted as 1/0 in a numeric column.
-        return None, f"expected a number, got boolean {value!r}"
-    if isinstance(value, (int, float)):
-        return float(value), None
-    text = str(value).strip()
-    if not text:
-        return 0.0, None
-    parsed = _safe_float(text, default=float("nan"))
-    if parsed != parsed:  # NaN check - ``_safe_float`` returns NaN on miss
-        return None, f"expected a number, got {text!r}"
-    return parsed, None
+    return parse_numeric_cell(value)
 
 
 # ── Round-trip apply (GitHub #360) ────────────────────────────────────────────
@@ -7652,26 +7979,48 @@ def _prepare_rows(
             unit_rate_raw = row.get("unit_rate")
             quantity, q_err = _parse_numeric_cell(quantity_raw)
             unit_rate, r_err = _parse_numeric_cell(unit_rate_raw)
+            # Text in the quantity or rate column ("PM", "Inclus", "-") keeps
+            # the line at 0 with a warning that quotes the cell.
+            text_cells: dict[str, str] = {}
+            bad_cell = next(
+                (
+                    (field, err)
+                    for field, err, raw in (
+                        ("quantity", q_err, quantity_raw),
+                        ("unit_rate", r_err, unit_rate_raw),
+                    )
+                    if err is not None and is_malformed_cell(field, raw)
+                ),
+                None,
+            )
+            if bad_cell is not None:
+                errors.append(
+                    {
+                        "row": row_idx,
+                        "ordinal": ordinal,
+                        "column": bad_cell[0],
+                        "error": f"Invalid {bad_cell[0]} at row {row_idx}: {bad_cell[1]}",
+                        "data": {k: str(v)[:100] for k, v in row.items()},
+                    }
+                )
+                continue
+            for field, err, raw in (("quantity", q_err, quantity_raw), ("unit_rate", r_err, unit_rate_raw)):
+                if err is None:
+                    continue
+                shown = str(raw).strip()
+                text_cells[field] = shown
+                warnings_list.append(
+                    {
+                        "row": row_idx,
+                        "ordinal": str(row.get("ordinal", "")).strip() or str(auto_ordinal),
+                        "severity": "warning",
+                        "message": f"{'Quantity' if field == 'quantity' else 'Unit rate'} '{shown}' is not a number: imported at 0.",
+                    }
+                )
             if q_err is not None:
-                errors.append(
-                    {
-                        "row": row_idx,
-                        "ordinal": str(row.get("ordinal", "")).strip() or str(auto_ordinal),
-                        "error": f"Invalid quantity at row {row_idx}: {q_err}",
-                        "data": {k: str(v)[:100] for k, v in row.items()},
-                    }
-                )
-                continue
+                quantity = 0.0
             if r_err is not None:
-                errors.append(
-                    {
-                        "row": row_idx,
-                        "ordinal": str(row.get("ordinal", "")).strip() or str(auto_ordinal),
-                        "error": f"Invalid unit_rate at row {row_idx}: {r_err}",
-                        "data": {k: str(v)[:100] for k, v in row.items()},
-                    }
-                )
-                continue
+                unit_rate = 0.0
             assert quantity is not None  # narrowed: q_err was None
             assert unit_rate is not None
 
@@ -7718,6 +8067,7 @@ def _prepare_rows(
                 errors.append(
                     {
                         "row": row_idx,
+                        "ordinal": ordinal,
                         "error": f"Quantity out of range: {quantity}",
                         "data": {k: str(v)[:100] for k, v in row.items()},
                     }
@@ -7727,6 +8077,7 @@ def _prepare_rows(
                 errors.append(
                     {
                         "row": row_idx,
+                        "ordinal": ordinal,
                         "error": f"Unit rate out of range: {unit_rate}",
                         "data": {k: str(v)[:100] for k, v in row.items()},
                     }
@@ -7780,6 +8131,8 @@ def _prepare_rows(
 
             # Stamp import provenance for a later round-trip export.
             pos_metadata: dict[str, Any] = {}
+            if text_cells:
+                pos_metadata["non_numeric_cells"] = text_cells
             if import_meta:
                 pos_metadata["import_source"] = file_name or "excel"
                 pos_metadata["import_row_index"] = row_idx
@@ -9113,10 +9466,24 @@ async def _record_import_fidelity(
         )
         out = report.to_dict()
         out["id"] = str(row.id) if row is not None else None
-        return out
     except Exception:  # noqa: BLE001 - diagnostics, never fail an import
         logger.warning("Import fidelity report failed for BOQ %s", boq_id, exc_info=True)
         return None
+    # The file as received, so the bill can later be checked against it and
+    # answered in the same exchange format (an X83 is answered by an X86).
+    from app.modules.boq.exchange_source import record_source
+
+    await record_source(
+        service.session,
+        boq_id,
+        project_id=project_id,
+        format_id=format_id,
+        imported=imported_boq,
+        content=content,
+        file_name=file_name,
+        user_id=str(actor_id) if actor_id else None,
+    )
+    return out
 
 
 async def _record_legacy_sheet_fidelity(

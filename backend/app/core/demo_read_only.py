@@ -209,6 +209,8 @@ _READ_ONLY_ENDPOINTS = (
     "app.modules.formwork.router:validate_project",
     "app.modules.labor_rates.router:compute_rate",
     "app.modules.project_intelligence.router:get_recommendations",
+    # Dry run of design generation: builds the brief the in-browser model preview draws, stores nothing.
+    "app.modules.design.model_api:register.<locals>.model_preview",
     # Logs the report and writes no row; a browser reports errors before sign-in too.
     "app.modules.client_errors.router:submit_client_error",
 )
@@ -389,7 +391,9 @@ async def demo_read_only_guard(connection: HTTPConnection) -> AsyncGenerator[Non
 # ── Layer 2: the database tripwire ──────────────────────────────────────────
 
 #: Leading keyword of a statement, past any leading whitespace or comment.
-_LEADING = re.compile(r"\A(?:\s|--[^\n]*\n|/\*.*?\*/)*([A-Za-z_]+)", re.DOTALL)
+#: A block comment ends at its first ``*/`` with exactly one way to match, so a
+#: run of ``/**/`` cannot make the scan backtrack exponentially.
+_LEADING = re.compile(r"\A(?:\s|--[^\n]*\n|/\*[^*]*\*+(?:[^/*][^*]*\*+)*/)*([A-Za-z_]+)")
 
 #: Statement kinds that move rows or change the schema. Deliberately not a
 #: catch-all: ``SET``/``SHOW``/``BEGIN``/``COMMIT``/``SAVEPOINT``/``DISCARD``/

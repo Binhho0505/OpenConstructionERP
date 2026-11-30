@@ -142,7 +142,7 @@ async function persistTourState(
 /** Routes where the *auto-start* must NOT mount on top of the page (the
  *  spotlight overlay would block form inputs / primary CTAs).  Manual
  *  launches via the `oe:start-tour` event bypass this guard. */
-const AUTO_START_BLOCKED_PREFIXES = ['/login', '/register', '/forgot-password', '/auth/reset', '/onboarding', '/setup'];
+const AUTO_START_BLOCKED_PREFIXES = ['/login', '/register', '/forgot-password', '/auth/reset', '/auth/verify-email', '/onboarding', '/setup'];
 
 /** localStorage flag the OnboardingWizard sets on every completion path
  *  (`markOnboardingCompleted`). The first-run tour is GATED on this so the
@@ -420,10 +420,10 @@ export const ACCOMMODATION_TOUR_STEPS: ProductTourStep[] = [
  */
 export const BIM_TOUR_STEPS: ProductTourStep[] = [
   {
-    selector: '[data-testid="bim-filmstrip-toggle"]',
+    selector: '[data-testid="bim-model-strip"]',
     titleKey: 'tour.bim.step.1.title',
     bodyKey: 'tour.bim.step.1.body',
-    preferredPosition: 'top',
+    preferredPosition: 'bottom',
   },
   {
     selector: '[data-testid="bim-active-model-name"]',

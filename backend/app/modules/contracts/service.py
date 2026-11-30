@@ -220,6 +220,10 @@ CONTRACT_TYPES = (
     "design_build",
     "combination",
     "remeasurement",
+    # A framework agreement holds rates and a cap and is never claimed against;
+    # each call-off order under it is a contract of its own (oe_framework_agreements).
+    "framework",
+    "call_off",
 )
 
 # Type-specific required-keys map. Empty list = no extra required keys.
@@ -234,6 +238,8 @@ _REQUIRED_TERM_FIELDS: dict[str, tuple[str, ...]] = {
     "design_build": (),
     "combination": (),
     "remeasurement": (),
+    "framework": (),
+    "call_off": (),
 }
 
 
@@ -1374,6 +1380,7 @@ class ContractsService:
             currency=data.currency,
             retention_percent=retention_percent,
             retention_release_event=release_event,
+            pay_when_paid=bool(data.pay_when_paid),
             status="draft",
             signed_at=None,
             terms=terms,
@@ -1675,6 +1682,8 @@ class ContractsService:
                 },
             )
         fields.pop("status", None)
+        if fields.get("pay_when_paid") is None:
+            fields.pop("pay_when_paid", None)
         # original_contract_value is set internally when the contract
         # leaves draft and must never be edited through the API.
         fields.pop("original_contract_value", None)
@@ -3227,6 +3236,13 @@ class ContractsService:
 
     async def create_progress_claim(self, data: Any) -> ProgressClaim:
         contract = await self.get_contract(data.contract_id)
+        if contract.contract_type == "framework":
+            # FWK_DIRECT_CLAIM: a framework agreement only holds rates and a cap;
+            # work is claimed on the call-off orders issued under it.
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=translate("framework_agreement.direct_claim.fail", locale=get_locale()),
+            )
         claim_number = data.claim_number or await self.claim_repo.next_claim_number(
             contract.id,
         )
@@ -4381,9 +4397,10 @@ class ContractsService:
                 payload.completion or {},
                 prior_by_line=prior_by_line,
             )
-        elif contract.contract_type in ("unit_price", "remeasurement"):
-            # Remeasurement contracts bill re-measured quantities at agreed
-            # unit rates, exactly like unit-price, so they share the generator.
+        elif contract.contract_type in ("unit_price", "remeasurement", "call_off"):
+            # Remeasurement contracts and framework call-off orders bill measured
+            # quantities at agreed unit rates, exactly like unit-price, so they
+            # share the generator.
             result = generate_unit_price_claim(
                 contract,
                 lines,
@@ -4679,7 +4696,12 @@ class ContractsService:
             if entry is None:
                 skipped_no_progress += 1
                 continue
-            observed_pct = Decimal(str(entry.percent_complete or 0))
+            # A measured quantity (survey, mine period) bills its own share of this line, not the
+            # share of the BOQ position it was recorded against.
+            from app.modules.contracts.measured_quantity import measured_pct_of_entry  # noqa: PLC0415
+
+            measured = measured_pct_of_entry(entry, ln) if adjusts is None else None
+            observed_pct = measured if measured is not None else Decimal(str(entry.percent_complete or 0))
             derived = compute_progress_claim_line(ln, observed_pct, prior_value=prior_by_line.get(ln.id, DEC_ZERO))
             items.append(
                 {

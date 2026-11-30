@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError
+from jwt import PyJWTError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import HTTPConnection
@@ -122,8 +122,8 @@ def decode_access_token(
                     detail=(f"Invalid token: wrong type (expected '{expected_type}', got '{token_type or 'none'}')"),
                 )
         return payload
-    except JWTError as exc:
-        # Do NOT echo the raw jose exception text to the client - it leaks
+    except PyJWTError as exc:
+        # Do NOT echo the raw JWT library exception text to the client - it leaks
         # crypto-library internals (algorithm names, signature/segment counts,
         # expiry deltas) that aid token-forgery probing. Log the full detail
         # server-side, tagged with the request-id by the RequestIDLogFilter,
@@ -187,7 +187,7 @@ def reject_token_issued_before_password_change(
     # SQLite hands back naive datetimes; assume UTC when the tzinfo is absent.
     if password_changed_at.tzinfo is None:
         password_changed_at = password_changed_at.replace(tzinfo=UTC)
-    # ``iat`` arrives as int or float depending on the jose version.
+    # ``iat`` arrives as int or float depending on who minted the token.
     if int(float(issued_at)) < int(password_changed_at.timestamp()):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -849,6 +849,16 @@ class RequireRole:
     def __init__(self, required: str) -> None:
         self.required = required
 
+    def _detail(self) -> str:
+        """The refusal in the caller's language; the English form if the catalogue cannot be read."""
+        try:
+            from app.core.i18n import get_locale
+            from app.core.validation.messages import translate
+
+            return translate("errors.role_required", locale=get_locale(), role=self.required)
+        except Exception:
+            return f"Role '{self.required}' required"
+
     async def __call__(
         self,
         payload: Annotated[dict[str, Any], Depends(get_current_user_payload)],
@@ -858,15 +868,9 @@ class RequireRole:
         user_role = _resolve_role(payload.get("role", ""))
         needed = _resolve_role(self.required)
         if user_role is None or needed is None:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Role '{self.required}' required",
-            )
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=self._detail())
         if ROLE_HIERARCHY.get(user_role, -1) < ROLE_HIERARCHY.get(needed, 999):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Role '{self.required}' required",
-            )
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=self._detail())
         # Attribution only - role comes from DB-rehydrated payload, not from
         # the JWT claim, so this log entry is trustworthy.
         user_id = payload.get("sub", "unknown")
